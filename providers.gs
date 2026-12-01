@@ -559,10 +559,6 @@ function validDateOnly_(value) {
   return day <= daysInMonth[month - 1] ? match[1] + '-' + match[2] + '-' + match[3] : null;
 }
 
-function dateOnly_(value) {
-  return validDateOnly_(value);
-}
-
 function googleDueDateOnly_(value) {
   const match = String(value || '').trim().match(
     /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.0+)?Z$/

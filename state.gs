@@ -387,7 +387,6 @@ function normalizeStateV3_(state) {
     const pending = state.pendingTaskDeletions[gId];
     if (!state.g2m[gId]) {
       throw new Error('STATE_MALFORMED: pendingTaskDeletions[' + gId + '] has no mapping; overwrite refused.');
-      return;
     }
     // A ready 2/2 candidate must already have a prepared deletion journal.
     // Legacy residue has no proof that its second round completed, so discard

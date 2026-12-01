@@ -36,11 +36,6 @@ function bothRecurrenceGuard_(state, rec, gId, snap) {
   return true;
 }
 
-function epoch_(value) {
-  const n = Date.parse(value || '');
-  return isNaN(n) ? 0 : n;
-}
-
 function cleanupTombstones_(state, now) {
   // A tombstone expires at the exact 30-day boundary: age >= TOMBSTONE_TTL_MS.
   // Thus a 29-day-old record is retained and a 30-day-old record is removed.
@@ -1601,10 +1596,6 @@ function hasCompleteTaskDeletionInventoryForPair_(state, snap, rec) {
     !isGListFaulted_(state, rec.gListId) && !isMsListFaulted_(state, rec.msListId);
 }
 
-function markDeletionJournalInventoryBlocked_(journal) {
-  markDeletionJournalBlocked_(journal, 'DELETE_PAIR_INVENTORY_UNAVAILABLE');
-}
-
 function markDeletionJournalBlocked_(journal, reason) {
   if (!journal) return;
   journal.lastBlockedReason = reason || 'DELETE_PAIR_INVENTORY_UNAVAILABLE';
@@ -2597,16 +2588,6 @@ function captureTaskDeletionState_(state) {
   };
 }
 
-function restoreTaskDeletionState_(state, saved) {
-  if (!saved) return;
-  state.g2m = cloneTaskDeletionValue_(saved.g2m);
-  state.m2g = cloneTaskDeletionValue_(saved.m2g);
-  state.tombstones = cloneTaskDeletionValue_(saved.tombstones);
-  state.pendingTaskDeletions = cloneTaskDeletionValue_(saved.pendingTaskDeletions);
-  state.deletionJournal = cloneTaskDeletionValue_(saved.deletionJournal);
-  state.taskDeletionConflicts = cloneTaskDeletionValue_(saved.taskDeletionConflicts);
-}
-
 function restoreTaskDeletionRecord_(state, saved, pendingBeforeRound, gId) {
   const current = state.g2m[gId] || null;
   const previous = saved.g2m[gId] || null;
@@ -2895,7 +2876,6 @@ function taskMoveOperationIntent_(operation) {
 }
 
 function taskMoveOperationEvidenceDigest_(operation, entry, evidence) {
-  const journal = entry.journal;
   return previewOpaqueId_('moveOperation', JSON.stringify({
     operation: taskMoveOperationIntent_(operation),
     journalRef: entry.journalRef,
@@ -3483,10 +3463,6 @@ function stableRecurrenceKey_(value) {
     }
     return val;
   });
-}
-
-function recurrenceTaskDueDate_(task) {
-  return validDateOnly_(task && task.dueDateTime && task.dueDateTime.dateTime);
 }
 
 function googleTaskDueDate_(task) {

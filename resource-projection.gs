@@ -9,12 +9,6 @@ var RESOURCE_BLOCK_END_ = '--- tasks-todo-sync end ---';
 var RESOURCE_NOTES_MAX_ = 8192;
 var RESOURCE_DISPLAY_NAME_MAX_ = 200;
 var RESOURCE_OWNED_APP_NAME_ = 'tasks-todo-sync';
-var RESOURCE_HEADING_ = Object.freeze({
-  MS_LINKS: 'Microsoft To Do links',
-  MS_ATTACHMENTS: 'Microsoft To Do attachments',
-  G_LINKS: 'Google Tasks links',
-  G_ASSIGNMENTS: 'Google Tasks assignments'
-});
 var RESOURCE_BLOCK_STATUS_ = Object.freeze({
   OWNED: 'OWNED',
   ABSENT: 'ABSENT',
@@ -373,13 +367,6 @@ function resourcePriorityRank_(resource, direction) {
   if (resource.kind === 'google_link') return 1;
   if (resource.kind === 'google_assignment' && hasUrl) return 2;
   return 3;
-}
-
-function resourceHeading_(resource, direction) {
-  if (direction === 'm2g') {
-    return resource.kind === 'ms_attachment' ? RESOURCE_HEADING_.MS_ATTACHMENTS : RESOURCE_HEADING_.MS_LINKS;
-  }
-  return resource.kind === 'google_assignment' ? RESOURCE_HEADING_.G_ASSIGNMENTS : RESOURCE_HEADING_.G_LINKS;
 }
 
 function wrapResourceBlock_(bodyLines) {

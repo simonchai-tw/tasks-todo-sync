@@ -673,10 +673,9 @@ function createUnmappedBatch_(state, snap, startedAt) {
       taskCreateProgressWrite_(progress);
       taskCreateRequireTime_(startedAt);
       let created;
-      try { created = batch.direction === 'google_to_microsoft'
+      created = batch.direction === 'google_to_microsoft'
         ? createMsTask_(item.destinationListId, JSON.parse(item.payloadJson))
         : createGTask_(item.destinationListId, JSON.parse(item.payloadJson));
-      } catch (e) { throw e; }
       if (!created || !created.id) return;
       progress.entries[index] = { status: 'ACKED', destinationId: created.id };
       delete progress.boundary;
@@ -880,4 +879,3 @@ function buildResourceObservationSnapshot_(state, snap, startedAt) {
 function clearResourceObservationSnapshot_() {
   _resourceObservationSnapshot_ = null;
 }
-

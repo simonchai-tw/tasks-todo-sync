@@ -500,23 +500,6 @@ function timeBridgeMsTarget_(td, syncTimeZone, nowMs, authoredTimeZone) {
   return target;
 }
 
-function timeBridgeMsMatchesTarget_(msTask, target, authoredTimeZone) {
-  if (!msTask || !target || !msTask.dueDateTime) return false;
-  // Compare wall clocks (authored zone) rather than raw payload strings: Graph
-  // may append fractional seconds, and a payload carrying an instant must still
-  // compare equal when it lands on the same wall clock.
-  var observed = timeBridgeMsDueWallClock_(msTask.dueDateTime, authoredTimeZone);
-  if (!observed) return false;
-  if (observed.date !== target.dateTime.slice(0, 10)) return false;
-  // The Microsoft due is always date-only (the API drops the time component).
-  if (observed.time !== null) return false;
-  if (!!msTask.isReminderOn !== target.isReminderOn) return false;
-  if (!target.isReminderOn) return true;
-  if (!msTask.reminderDateTime) return false;
-  var msReminderMs = timeBridgeParseDateTimeZoneMs_(msTask.reminderDateTime);
-  return !isNaN(msReminderMs) && Math.abs(msReminderMs - target.reminderInstantMs) <= 60000;
-}
-
 /* UTC echo of the reminder instant this engine last wrote (or confirmed) on
  * Microsoft.  rec.td is a wall clock with no zone, so a project time-zone or
  * DST offset change re-interprets the SAME remote instant as a different HH:mm.

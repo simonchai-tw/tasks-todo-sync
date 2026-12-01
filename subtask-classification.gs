@@ -62,27 +62,6 @@ function subtaskClassificationIsAssigned_(task) {
     (task.assignment !== undefined && task.assignment !== null);
 }
 
-function subtaskClassificationReservedRecord_(state, side, id) {
-  var sub = state && state.subtasks;
-  if (!sub || !id) return null;
-  var tables = ['mappings', 'createJournal', 'deletionJournal', 'moveJournal', 'conflicts'];
-  for (var i = 0; i < tables.length; i += 1) {
-    var table = subtaskClassificationMap_(sub[tables[i]]);
-    var keys = Object.keys(table).sort();
-    for (var j = 0; j < keys.length; j += 1) {
-      var record = table[keys[j]];
-      if (!subtaskClassificationObject_(record)) continue;
-      if (side === 'g' && (keys[j] === id || record.gChildId === id)) {
-        return { table: tables[i], key: keys[j], record: record };
-      }
-      if (side === 'ms' && (record.msChecklistId === id || record.nextMsChecklistId === id)) {
-        return { table: tables[i], key: keys[j], record: record };
-      }
-    }
-  }
-  return null;
-}
-
 function subtaskClassificationParentState_(state, snap, parentId) {
   var gTasks = subtaskClassificationMap_(snap && snap.gTasksById);
   var msTasks = subtaskClassificationMap_(snap && snap.msTasksById);
@@ -275,8 +254,4 @@ function subtaskClassificationReservations_(state, snap, options) {
 
 function subtaskClassifyCandidate_(state, snap, candidate, options) {
   return classifySubtaskCandidate_(state, snap, candidate, options);
-}
-
-function subtaskClassifyCandidates_(state, snap, options) {
-  return classifySubtaskCandidates_(state, snap, options);
 }

@@ -1263,7 +1263,3 @@ function subtaskApplyLocalOperation_(state, operation, entry, options) {
     subtaskFinalizeLocalDelete_(state, key, journal, options);
   }
 }
-
-/* Friendly aliases used by hermetic tests and future lifecycle integration. */
-function processSubtasks_(state, snap, options) { return reconcileSubtasks_(state, snap, options); }
-function syncSubtasks_(state, snap, options) { return reconcileSubtasks_(state, snap, options); }

@@ -159,11 +159,9 @@ const TIME_BRIDGE_OPS_MAX_PER_ROUND = 20;
 const TIME_BRIDGE_RETRY_FULL_SPEED_MAX = 6;
 const TIME_BRIDGE_RETRY_SLOW_LANE_MAX = 3;
 const TIME_BRIDGE_RETRY_SLOW_LANE_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const TIME_BRIDGE_MARKER_REGEX_ = /^[ \t\u3000]*[\[［][ \t\u3000]*TTS-TIME[ \t\u3000]*[:：][ \t\u3000]*(?:([01]\d|2[0-3])[:：]([0-5]\d)|(NONE))[ \t\u3000]*[\]］][ \t\u3000]*\r?$/i;
-const TIME_BRIDGE_WHOLE_NOTES_CHECK_REGEX_ = /^[ \t\u3000]*[\[［].*TTS-TIME.*[\]］].*\r?$/i;
+const TIME_BRIDGE_MARKER_REGEX_ = /^[ \t\u3000]*[[［][ \t\u3000]*TTS-TIME[ \t\u3000]*[:：][ \t\u3000]*(?:([01]\d|2[0-3])[:：]([0-5]\d)|(NONE))[ \t\u3000]*[\]］][ \t\u3000]*\r?$/i;
+const TIME_BRIDGE_WHOLE_NOTES_CHECK_REGEX_ = /^[ \t\u3000]*[[［].*TTS-TIME.*[\]］].*\r?$/i;
 const TIME_BRIDGE_EVENT_DURATION_MINUTES = 30;
-const TIME_BRIDGE_DEAD_LETTER_EVENT_DELETIONS_MAX = 20;
-const TIME_BRIDGE_EVENT_DELETION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const TIME_BRIDGE_CALENDAR_SUMMARY = 'Tasks-ToDo-Sync';
 // Product decision (Simon, 2026-09-30): calendar projection ships ON by default;
 // the reminder duplication knob is what stays OFF by default.
@@ -186,4 +184,3 @@ const CATEGORY_IMPORTANCE_CONFIRMED_PROPERTY = 'SYNC_CATEGORY_IMPORTANCE_CONFIRM
 // it in a finally block.  Every MS payload builder reads this gate; when it is
 // null (or enabled/confirmed false) they emit byte-for-byte legacy payloads.
 var CATEGORY_IMPORTANCE_ROUND_ = null;
-

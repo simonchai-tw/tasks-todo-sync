@@ -2,7 +2,25 @@
 
 All notable changes to this project are documented here.
 
-Historical entries below describe each release at the time it shipped, including defaults that later changed. For current installation behavior, use the [README](README.md), [Quick start](docs/quick-start.md), [Deployment guide](docs/deployment.md), and [current audit](docs/audit.md). Fresh `v0.8.0` projects use automatic list discovery with task deletion, list deletion, and cross-list task moves enabled; subtask synchronization (`SYNC_ENABLE_SUBTASKS`) and Google Calendar projection (`SYNC_CALENDAR_PROJECTION`) are opt-in; Time Bridge (due time and reminder synchronization) is enabled.
+Historical entries below describe each release at the time it shipped, including defaults that later changed. For current installation behavior, use the [README](README.md), [Quick start](docs/quick-start.md), [Deployment guide](docs/deployment.md), and [current audit](docs/audit.md). Subtask and checklist synchronization, Time Bridge (due time and reminder synchronization), and Google Calendar projection are on by default; the projection popup reminder and the notes time badge stay off unless you turn them on.
+
+## 1.5.0 — 2026-12-01
+
+The first stable release of the 1.5 line. Synchronization behavior is identical to 1.5.0-rc.2, which is carried forward unchanged: calendar-backed due intake, crash-safe subtask moves, recurring-task advancement, notes three-way merge, and due-date fingerprint alignment are core behavior. This release removes engine code that no longer had a caller and corrects one documentation statement. No new OAuth scope and no re-authorization are required.
+
+### Engine cleanup
+
+Fourteen private helpers and three unused constants with no remaining reference anywhere in the engine, the test suite, the packaging scripts or the desktop companion were removed (about 135 lines net), together with a no-op error wrapper in the task create path, an unreachable statement in the state validator and three unused local variables. Each symbol was confirmed to have no caller before removal, and a new guard test fails if a retired name is reintroduced into the engine sources.
+
+### Documentation correction
+
+The "current behavior" note at the top of this changelog still described subtask synchronization and Google Calendar projection as opt-in. Both are on by default, and the note now matches the README.
+
+### Verification
+
+- `npm test`: 733/733 passing (732 existing tests plus the new retired-symbol guard).
+- `npm run check` (static validation + package dry-run), `npm run docs:check` (733/733, v1.5.0) and `git diff --check`: clean.
+- Version `1.5.0` is consistent across `package.json`, `package-lock.json`, `docs/reliability.json`, the website badge, this changelog and the companion project (`Version`, `FileVersion`, `AssemblyVersion`).
 
 ## 1.5.0-rc.2 — 2026-11-19
 

@@ -166,13 +166,6 @@ function ordinaryCanonicalDueFromGoogle_(gTask) {
   return googleDueDateOnly_(gTask && gTask.due);
 }
 
-function ordinaryCanonicalDueFromMicrosoft_(msTask) {
-  if (!msTask || !Object.prototype.hasOwnProperty.call(msTask, 'dueDateTime')) return null;
-  if (msTask.dueDateTime === null || msTask.dueDateTime === undefined || msTask.dueDateTime === '') return null;
-  var projected = googleDue_(msTask.dueDateTime);
-  return projected ? googleDueDateOnly_(projected) : undefined;
-}
-
 /* v0.8.0: the merge unit for `due` is { date, time|null }.  `time` is the
  * canonical wall clock carried by rec.td (the Time Bridge record); when the
  * bridge is off, or the record is absent, the unit is date-only exactly like
@@ -739,7 +732,6 @@ function ordinaryStoreFieldConflicts_(rec, plan, gId) {
 function ordinaryAdvanceFingerprints_(rec, googleProjection, microsoftProjection, plan) {
   rec.fp = rec.fp && rec.fp.v === ORDINARY_FP_VERSION_ ? rec.fp : ordinaryEmptyFp_();
   var i;
-  var fields = (plan.convergedFields || []).concat(plan.initializedFields || []);
   for (i = 0; i < ORDINARY_SHARED_FIELDS_.length; i += 1) {
     var field = ORDINARY_SHARED_FIELDS_[i];
     var g = ordinaryFieldFp_(googleProjection, field);
@@ -864,7 +856,6 @@ function ordinaryReconcileMappedPair_(state, rec, gTask, msTask, currentGListId,
   // payload releases it because the fingerprint no longer matches.  This check
   // runs BEFORE the W4 intent checkpoint so a held pair never leaves a stale
   // intent marker for a write that is not going to happen.
-  var gId = gTask.id;
   var mutationFp = mutationPayloadFingerprint_(gPayload, msPayload);
   if (mutationJournalHoldsPayload_(state, gId, mutationFp)) {
     return {

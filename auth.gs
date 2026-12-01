@@ -19,12 +19,6 @@ function personalMicrosoftAuthorizationPresent_() {
     .getProperty(MS_PERSONAL_REFRESH_TOKEN_KEY_) || '').trim();
 }
 
-function personalMicrosoftVerificationPresent_() {
-  return PropertiesService.getUserProperties().getProperty(
-    MS_PERSONAL_VERIFIED_KEY_
-  ) === 'true';
-}
-
 function personalMicrosoftTokensPresent_() {
   return personalMicrosoftAuthorizationPresent_();
 }
