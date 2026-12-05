@@ -30,6 +30,10 @@
 
 ---
 
+> **Microsoft To Do retires on June 30, 2027.** Personal accounts get no official replacement and no automatic migration. This engine is a gradual way out: keep To Do and Google Tasks in continuous two-way sync, keep using To Do until the day it closes, and by then Google Tasks is already a complete, live copy. No export, no cutover day.
+>
+> Read the [migration guide](https://simonchai-tw.github.io/tasks-todo-sync/migration-guide.html), or the engineering write-up: [Migrating with a sync engine instead of an export](https://dev.to/simonchaitw/microsoft-to-do-dies-in-2027-i-am-migrating-with-a-sync-engine-instead-of-an-export-13lo). After To Do, the Microsoft leg of the engine is being replaced with an open-standard CalDAV provider, so the bridge keeps living.
+
 ## Why it matters
 
 Your tasks do not always begin in the same app.
