@@ -48,7 +48,7 @@ function newState_() {
     // which would silently drop a marker stored there.  Additive and optional for
     // migrated generations (defaulted in normalizeState_).
     resourceJournalConvergedRounds: 0,
-    // v2.0 P4 — scalar anti-resurrection watermark for completed-task retention.
+    // Scalar anti-resurrection watermark for completed-task retention.
     // It records the newest completion timestamp ever evicted by RETENTION_PURGE
     // (including early eviction under state pressure), so the completed-import
     // block survives the 30-day retiredPairs TTL without storing one entry per
