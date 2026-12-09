@@ -115,10 +115,10 @@ function resourceNotesChanged_(current, baseline) {
 function rereadProviderNotes_(side, rec, gTask, msTask) {
   try {
     if (side === 'google') {
-      var freshG = getGTask_(rec.gListId, gTask.id);
+      var freshG = providerGetTask_('google', rec.gListId, gTask.id);
       return { ok: true, notes: freshG && freshG.notes != null ? freshG.notes : '' };
     }
-    var freshMs = getMsTask_(rec.msListId, rec.msId);
+    var freshMs = providerGetTask_('microsoft', rec.msListId, rec.msId);
     return { ok: true, notes: microsoftNotesPlainTextProjection_(freshMs) };
   } catch (e) {
     return { ok: false, notes: null };
@@ -932,11 +932,11 @@ function ordinaryReconcileMappedPair_(state, rec, gTask, msTask, currentGListId,
 
   try {
     if (gPending) {
-      gAfter = updateGTask_(rec.gListId, gTask.id, gPayload);
+      gAfter = providerUpdateTask_('google', rec.gListId, gTask.id, gPayload);
       gWrites = 1;
     }
     if (msPending) {
-      msAfter = updateMsTask_(rec.msListId, rec.msId, msPayload);
+      msAfter = providerUpdateTask_('microsoft', rec.msListId, rec.msId, msPayload);
       msWrites = 1;
     }
   } catch (e) {

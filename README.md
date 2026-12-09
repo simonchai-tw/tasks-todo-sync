@@ -69,10 +69,12 @@ The private trigger runs every 10 minutes. Ordinary changes normally appear with
 |---|:---:|---|
 | Create and edit tasks | Google ↔ Microsoft | Changes can begin on either side |
 | Complete and reopen | Google ↔ Microsoft | Completion state follows the task |
-| Notes | Google ↔ Microsoft | Plain-text projection |
+| Notes | Google ↔ Microsoft | Plain-text projection; edits merge line by line, so changes made on both sides survive |
 | Due dates, times & reminders | Google ↔ Microsoft | Bidirectional: Microsoft reminder time ↔ Google Tasks notes marker `[TTS-TIME:HH:mm]` + dedicated Google Calendar projection |
 | Subtasks & checklists | Google ↔ Microsoft | Keep task hierarchies and checklist items aligned; enabled by default since v0.8.1 |
 | Personal lists | Google ↔ Microsoft | Eligible lists are discovered and paired automatically |
+| Recurring tasks | Google ↔ Microsoft | Each app keeps generating its own series; the engine keeps the tasks themselves in step |
+| Calendar time edits | Google Calendar → tasks | A time edit on the projected event flows back into the paired task and on to the other side |
 | Delete tasks and lists | Google ↔ Microsoft | Enabled by default with confirmation and recovery records |
 | Move tasks between lists | Google ↔ Microsoft | Enabled by default with a durable move journal and live revalidation |
 
@@ -87,7 +89,7 @@ General automation platforms such as [Zapier](https://zapier.com/apps/google-tas
 - **Built for these two services.** Conflict checks, recovery journals, rename handling, and tombstones address the failure modes of task synchronization directly.
 - **Owned by you.** The engine, credentials, and state stay in your Google Apps Script project. There is no Tasks–To Do Sync subscription, hosted account, or task database.
 
-The synchronization engine is covered by 733 automated tests, GitHub CI, CodeQL, and real-account validation. Detailed reliability evidence and runtime boundaries are documented in the [engineering audit](docs/audit.md).
+The synchronization engine is covered by 802 automated tests, GitHub CI, CodeQL, and real-account validation. Detailed reliability evidence and runtime boundaries are documented in the [engineering audit](docs/audit.md).
 
 ## Get started
 
@@ -98,6 +100,8 @@ The synchronization engine is covered by 733 automated tests, GitHub CI, CodeQL,
 </p>
 
 Create and launch your private Google Apps Script project with one command:
+
+> **Personal or work/school Microsoft account?** The one-command path below is for **personal** Microsoft accounts. **Work or school (organizational) accounts** must use the self-managed Azure/Entra route in the [deployment guide](docs/deployment.md): you register your own Client ID, Client Secret, and redirect URI, and the setup takes longer than the five-minute personal path.
 
 ```bash
 npx tasks-todo-sync init
@@ -112,7 +116,8 @@ npx tasks-todo-sync init
 
 **Good to know before you connect:**
 
-- **Microsoft account types.** The guided flow uses Device Code Flow with a **personal** Microsoft account. Work or school (organizational) accounts are not supported by it — those deployments take the self-managed Azure/Entra route in the deployment guide, which is a longer setup than the five-minute personal path.
+- **Microsoft account types.** The guided flow uses Device Code Flow with a **personal** Microsoft account. Work or school (organizational) accounts are not supported by it — those deployments take the self-managed Azure/Entra route in the [deployment guide](docs/deployment.md), which is a longer setup than the five-minute personal path.
+- **Why Google asks for Calendar access.** Google's consent screen lists the Calendar scope even when calendar projection is switched off. An Apps Script project's `appsscript.json` manifest is static and cannot request scopes conditionally, so the scope is declared once for every install. The engine only reads and writes the single dedicated `Tasks-ToDo-Sync` calendar it creates itself; your other calendars are never touched.
 - **What the engine touches.** Google: Tasks, a dedicated secondary calendar (`Tasks-ToDo-Sync`) that the engine creates itself, and email for alerts. Microsoft: To Do tasks, plus `MailboxSettings.Read` for the account's time zone. The full scope list with the purpose of each entry is in the [deployment guide](docs/deployment.md#oauth-scopes).
 - **Operating envelope.** Around **300 synced task pairs** is the conservative recommendation; **600 pairs** is an observed stress boundary, not a support promise. Rounds run every 10 minutes and each must finish inside the Apps Script execution budget.
 - **Calendar projection is on by default.** Timed tasks appear as silent 30-minute events on the dedicated calendar; the popup reminder stays off unless you turn it on (`SYNC_CALENDAR_PROJECTION_REMINDER`).
@@ -142,9 +147,11 @@ Questions, ideas, or something not working? [Open an issue](https://github.com/s
 
 ## What's ahead
 
-- **Frictionless setup for everyone.** Explore a streamlined onboarding path that removes terminal and Node.js prerequisites, making private self-hosting effortless for everyday users.
-- **Scalable and resilient architecture.** Richer diagnostics and future incremental delta processing beyond lightweight serverless runtimes.
-- **Cross-cloud attachment vault.** Save Microsoft To Do attachments to Google Drive and link them directly in Google Tasks.
+Everything below ships in **v2.1.0 (2027 H1)**, ahead of the Microsoft To Do retirement on June 30, 2027:
+
+- **Open-standard CalDAV (`VTODO`) provider.** The Microsoft To Do leg is replaced by a CalDAV provider built on the v2.0.0 provider layer, connecting Google Tasks with CalDAV backends such as Nextcloud, Radicale/Baïkal, Apple Reminders, and Tasks.org on Android.
+- **Google Drive cold storage and a cross-cloud attachment vault.** An optional Drive archive for long-completed tasks, re-hydrated automatically if a task is reopened, plus Drive-backed links for Microsoft To Do attachments.
+- **Native macOS installer.** The zero-prerequisite standalone installer already shipped for Windows comes to macOS.
 
 ## License
 

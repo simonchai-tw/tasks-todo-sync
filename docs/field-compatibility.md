@@ -15,7 +15,7 @@ These fields and operations are covered by the current implementation and automa
 | Personal lists | Google ↔ Microsoft | Eligible paired lists; list names are projected |
 | Create, edit, and delete | Google ↔ Microsoft | Deletion is guarded by confirmation and recovery records |
 | Move between lists | Google ↔ Microsoft | Destination-first replacement; counterpart provider IDs can change |
-| Subtasks / Checklists | Google ↔ Microsoft | Google subtasks ↔ Microsoft checklist items; 3-way merge, conflict isolation, empty-title guard (`'(Untitled)'`) |
+| Subtasks / Checklists | Google ↔ Microsoft | Google subtasks ↔ Microsoft checklist items; 3-way merge, conflict isolation, empty-title guard (`'(Untitled)'`). Promoting a Microsoft checklist item to a top-level task (demote) is intentionally not implemented — see the guardrail note below. |
 | Related resources & links | Microsoft / Google → Notes | Clean unversioned projection (`--- tasks-todo-sync ---`) with source tags (`[Gmail]`, `[Outlook]`, `[Google Docs]`); anti-ping-pong strip before compare |
 
 ## Provider-specific or unverified
@@ -28,6 +28,24 @@ The following may exist in a provider UI or payload but are not part of the veri
 - rich text styling and HTML formatting beyond plain text and managed resource blocks.
 
 When these fields are encountered, the engine's preview and diagnostics may identify metadata loss or uninspected relationships. They are not silently promoted to a compatibility guarantee.
+
+## Intentional guardrail: subtask demote is not implemented
+
+Moving a Google subtask out of its parent (root → subtask demote, the reverse of
+unnest) is **deliberately blocked at preflight**. The synchronizer implements no
+demotion and never writes subtask metadata into a parent's notes.
+
+This is a safety decision, not a missing feature. Microsoft checklist items
+carry no notes or extended properties, so a demoted item has no artifact stamp
+to prove which item an ambiguous resume created. Flattening a multi-child
+parent into top-level tasks additionally has no proven zero-data-loss ordering
+contract: a crash mid-flatten cannot distinguish an engine-created task from a
+pre-existing user task. Rather than risk duplicate or lost tasks, the engine
+refuses the operation.
+
+The supported directions are unaffected: unnesting a Google child into a
+Microsoft top-level task and re-parenting a Google child to a different parent
+both remain implemented with crash-safe journals.
 
 ## Planned research
 

@@ -40,6 +40,21 @@ let SYNC_TASK_CREATE_BATCH_AWAITING_FINAL_COMMIT_ = false;
 let SYNC_TASK_CREATE_BATCH_PENDING_STATE_ = null;
 const RUN_LIMIT_MS = 5.25 * 60 * 1000;
 const DESTRUCTIVE_OPERATION_RESERVE_MS = 45 * 1000;
+// Bounded per-round remote task deletion.
+//
+// The two-phase intent contract (durable journal commit -> remote DELETE ->
+// completion commit) already exists since v0.5.0: saveDeletionJournalDurably_
+// persists every prepared journal in ONE save before any remote call.  What was
+// missing is a ceiling on how many confirmed candidates a single round may
+// delete.  Without it one round can issue an unbounded number of remote deletes
+// after a single checkpoint, so a large backlog puts every delete beyond the
+// checkpoint at risk if the run dies mid-batch.
+//
+// K=15 keeps each round's destructive exposure small and predictable.  The cap
+// is applied to the REMOTE delete set only: candidates that lose the cut stay in
+// pendingTaskDeletions with their confirmations intact and are retried next
+// round, so nothing is lost, only deferred.
+const TASK_DELETE_MAX_PER_ROUND = 15;
 // Apps Script permits a six-minute execution.  Ten minutes is the first
 // supported minute cadence which remains above that hard ceiling, so a slow
 // run can finish or release its lock before the next scheduled opportunity.
@@ -73,6 +88,49 @@ const PROPERTY_STORE_SAFE_LIMIT_BYTES = 450 * 1024;
 // leaves roughly 20% of the safe store for OAuth2 and other private properties.
 const PROPERTY_STORE_WARNING_BYTES = 360 * 1024;
 const STORAGE_PRESSURE_ALERT_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+// Completed-task retention (PURGE only).
+//
+// A completed pair is eligible for eviction from Hot State once BOTH sides are
+// completed and the LATER of the two provider completion timestamps is older
+// than the deadline.  The timestamps are read from the provider inventory every
+// round (Google `task.completed`, Microsoft `task.completedDateTime`), so no
+// completion clock is persisted and no schema field is added.
+//
+// COLD_STORE (Drive L3) is deliberately NOT implemented in 2.0: it needs a new
+// Drive OAuth scope, which would force every existing deployment to re-authorize.
+// The mode constant exists so a future 2.1 can add the second mode without
+// changing this contract; until then only 'PURGE' is accepted and anything else
+// fails closed to no eviction.
+const DEFAULT_COMPLETED_RETENTION_DAYS = 90;
+// The floor exists so a misconfigured property can never turn retention into an
+// accidental mass eviction of recent history.
+const MIN_COMPLETED_RETENTION_DAYS = 14;
+const DEFAULT_COMPLETED_RETENTION_MODE = 'PURGE';
+const COMPLETED_RETENTION_MODE_PURGE = 'PURGE';
+// Upper bound for the setup wizard's retention input.  The engine itself has no
+// ceiling (retention.gs clamps only the floor), but an unbounded wizard field
+// invites a typo that turns retention into a permanent no-op.
+const WIZARD_RETENTION_DAYS_MAX_ = 3650;
+// Soft watermark: when encoded Hot State crosses this, retention runs early on
+// the oldest eligible completed pairs instead of waiting for the deadline.  It
+// is intentionally well below PROPERTY_STORE_WARNING_BYTES (360 KiB) so the
+// pressure path acts before the email alert and far before the 450 KiB
+// fail-closed preflight ceiling.
+const STATE_HOT_SOFT_LIMIT_BYTES = 75 * 1024;
+// Bounded per-round eviction so a large backlog cannot consume the whole run
+// budget; the remainder continues on the next round.
+const RETENTION_PURGE_MAX_PER_ROUND = 25;
+// Dual-cadence.  A fast incremental tick replaces the full task
+// inventory read on rounds 1..N-1; every N-th round stays a full reconciliation
+// tick so hard deletions (which no delta channel can prove) still converge
+// through the unchanged two-round confirmation contract.  N = 6 with a 10-minute
+// trigger yields 5 fast ticks and 1 full tick per hour.
+const FULL_RECONCILIATION_EVERY_N_ROUNDS = 6;
+// Google `updatedMin` is an inclusive lower bound on the task's last
+// modification time.  Re-reading a 60-second overlap guarantees a task whose
+// `updated` timestamp was still settling during the previous tick is seen again
+// instead of being skipped forever.
+const INCREMENTAL_UPDATED_MIN_OVERLAP_MS = 60 * 1000;
 const MAX_STATE_GENERATION_CHUNKS = 100;
 const MAX_STATE_UNCOMPRESSED_BYTES = 2 * 1024 * 1024;
 // State generations written by this version are gzip-compressed before being
@@ -94,7 +152,6 @@ const DEFAULT_ALLOW_DELETIONS = false;
 // controlled mode and must never turn a property typo into a remote delete.
 const DEFAULT_ALLOW_LIST_DELETIONS = false;
 const DEFAULT_ALLOW_TASK_MOVES = false;
-const DEFAULT_ENABLE_NATIVE_LINKED_RESOURCES = false;
 const DEFAULT_LIST_DISCOVERY_MODE = 'explicit';
 const DEFAULT_SYNC_TIME_ZONE = 'Asia/Taipei';
 // These public-deployment defaults are intentionally explicit and limited to
@@ -177,7 +234,6 @@ const DEFAULT_SYNC_TIME_BADGE = false;
 // deliberately off until previewCategoryImportance() +
 // applyCategoryImportanceConfirmation() have been run, so an upgrade can never
 // clear a user's existing Microsoft importance/categories on the first round.
-const DEFAULT_SYNC_ENABLE_CATEGORY_IMPORTANCE = false;
 const CATEGORY_IMPORTANCE_CONFIRMATION = 'I_CONFIRM_CATEGORY_IMPORTANCE_MS_WRITES';
 const CATEGORY_IMPORTANCE_CONFIRMED_PROPERTY = 'SYNC_CATEGORY_IMPORTANCE_CONFIRMED_JSON';
 // Execution-local. syncAll() sets it after state + safety are loaded and clears

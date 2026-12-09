@@ -911,8 +911,8 @@ function saveListDeletionJournalDurably_(state, progress, taskDeletionProgress) 
 
 function remoteDeleteForMissingListSide_(record) {
   try {
-    if (record.missingSide === 'google') deleteMsList_(record.msListId);
-    else if (record.missingSide === 'microsoft') deleteGList_(record.gListId);
+    if (record.missingSide === 'google') providerDeleteList_('microsoft', record.msListId);
+    else if (record.missingSide === 'microsoft') providerDeleteList_('google', record.gListId);
     return { alreadyGone: false };
   } catch (e) {
     if (isNotFoundError_(e)) return { alreadyGone: true };
@@ -973,11 +973,11 @@ function buildListDeletionRevalidation_(state, record, safety) {
   if (!record || !hasExactUniqueListMapPair_(state, record.gListId, record.msListId)) {
     return { ok: false, reason: 'LIST_DELETE_LIST_MAP_NOT_ONE_TO_ONE' };
   }
-  const allGLists = getGLists_();
-  const allMsLists = getMsLists_();
+  const allGLists = providerGetLists_('google');
+  const allMsLists = providerGetLists_('microsoft');
   let gDefault = null;
   try {
-    gDefault = getGDefaultList_();
+    gDefault = providerGetDefaultList_('google');
   } catch (e) {
     throw new Error('LIST_DELETE_DEFAULT_REVALIDATION_FAILED: ' + e.message);
   }
@@ -1033,7 +1033,7 @@ function buildListDeletionRevalidation_(state, record, safety) {
     msTaskInventoryListIds: {}
   };
   if (pair.gLive) {
-    const tasks = getGTasks_(pair.gListId);
+    const tasks = providerGetTasks_('google', pair.gListId);
     snap.gTaskInventoryListIds[pair.gListId] = true;
     tasks.forEach(function(task) {
       snap.gTasksById[task.id] = task;
@@ -1041,7 +1041,7 @@ function buildListDeletionRevalidation_(state, record, safety) {
     });
   }
   if (pair.msLive) {
-    const tasks = getMsTasks_(pair.msListId);
+    const tasks = providerGetTasks_('microsoft', pair.msListId);
     snap.msTaskInventoryListIds[pair.msListId] = true;
     tasks.forEach(function(task) {
       snap.msTasksById[task.id] = task;
@@ -1516,8 +1516,8 @@ function backfillRecMarkerOnGoogle_(state, snap, gId, gListId, msTask) {
   if (!notesWriteAllowed_(parseManagedResourceBlock_(gTask.notes, undefined, undefined).status)) return false;
   const notes = String(gTask.notes == null ? '' : gTask.notes);
   const composed = newTtsRecMarker_() + (notes ? '\n' + notes : '');
-  updateGTask_(gListId, gId, { notes: composed });
-  const verified = getGTask_(gListId, gId);
+  providerUpdateTask_('google', gListId, gId, { notes: composed });
+  const verified = providerGetTask_('google', gListId, gId);
   if (!verified || !googleNotesHaveTtsRecMarker_(verified.notes)) {
     throw new Error('TTS_REC_BACKFILL_UNVERIFIED');
   }
@@ -1703,11 +1703,6 @@ function deletionTargetIsSafe_(gId, rec, missingSide, gTask, msTask, snap) {
 
 function pauseTaskDeletions_(state) {
   Object.keys(state.pendingTaskDeletions).forEach(function(gId) {
-    const cand = state.pendingTaskDeletions[gId];
-    // A provider-proven candidate is a confirmed genuine deletion; the operator
-    // disable must not discard the only evidence we have. Keep it so the next
-    // round can still promote it.
-    if (cand && cand.providerProven) return;
     delete state.pendingTaskDeletions[gId];
   });
 }
@@ -1715,21 +1710,17 @@ function pauseTaskDeletions_(state) {
 function pausePreparedDeletionJournals_(state) {
   Object.keys(state.deletionJournal).forEach(function(gId) {
     const journal = state.deletionJournal[gId];
-    if (!journal || journal.providerProven) return;
+    if (!journal) return;
     journal.phase = 'paused';
   });
 }
 
-// W2/W3: provider-level absence evidence and terminal states for deletions=false.
-// Retired completed mappings are bounded by a TTL so state does not grow forever;
-// unexplained holds are intentionally NOT auto-released by TTL (a human must clear
-// them) and they additionally block automatic creation on the surviving list.
+// Broken-chain recovery for deletions=false.  Retired completed mappings are
+// bounded by a TTL so state does not grow forever; unexplained holds are
+// intentionally NOT auto-released by TTL (a human must clear them) and they
+// additionally block automatic creation on the surviving list.
 const RETIRED_PAIR_TTL_MS_ = 30 * 24 * 60 * 60 * 1000;
 const TIME_BUDGET_TASK_DELETE_ABSENCE_PROBE_ = 'TIME_BUDGET_TASK_DELETE_ABSENCE_PROBE';
-
-function absenceTerminalEnabled_(snap) {
-  return !!(snap && snap.safety && snap.safety.absenceProbe);
-}
 
 function ensureAbsenceTerminalState_(state) {
   state.retiredPairs = state.retiredPairs || {};
@@ -1754,12 +1745,19 @@ function providerAbsenceProbe_(state, rec, gId, missingSide) {
     // trustworthy, so a 404 here is genuine deletion, not a list filter).  A 200
     // with a live task means the inventory gap was a filter artifact and the task
     // must NOT be deleted.  Probing the present side would be meaningless.
-    const raw = missingSide === 'google'
-      ? getGTask_(rec.gListId, gId)
-      : (missingSide === 'microsoft' ? getMsTask_(rec.msListId, rec.msId) : null);
-    if (raw === null) return 'absent';
-    if (raw && raw.deleted === true) return 'absent';
-    return 'alive';
+    // When both sides are absent every missing side is probed: a task that is
+    // still reachable by id on either side makes the absence a filter artifact.
+    const sides = missingSide === 'both' ? ['google', 'microsoft'] : [missingSide];
+    let alive = false;
+    for (const side of sides) {
+      const raw = side === 'google'
+        ? providerGetTask_('google', rec.gListId, gId)
+        : providerGetTask_('microsoft', rec.msListId, rec.msId);
+      if (raw === null) continue;
+      if (raw && raw.deleted === true) continue;
+      alive = true;
+    }
+    return alive ? 'alive' : 'absent';
   } catch (e) {
     if (providerHttpStatus_(e) !== null) {
       console.warn('[AbsenceProbe] provider error ' + providerHttpStatus_(e) +
@@ -1827,25 +1825,16 @@ function expireRetiredPairs_(state) {
   });
 }
 
-function hasProviderProvenDeletionIntent_(state) {
-  return Object.keys(state.pendingTaskDeletions || {}).some(function(gId) {
-    return !!(state.pendingTaskDeletions[gId] && state.pendingTaskDeletions[gId].providerProven);
-  }) || Object.keys(state.deletionJournal || {}).some(function(gId) {
-    return !!(state.deletionJournal[gId] && state.deletionJournal[gId].providerProven);
-  });
-}
-
-// deletions=false terminal-state resolver (W3). Only runs when the absence-probe
-// capability is enabled for the round; otherwise the legacy [DeleteBlocked]
-// retain-and-wait behaviour is preserved unchanged.
+// deletions=false terminal-state resolver.  A broken chain always reaches a
+// terminal state instead of retaining the mapping plus daily churn forever.
 function resolveAbsenceTerminalState_(state, rec, gId, missingSide, snap, roundId, progress) {
   ensureAbsenceTerminalState_(state);
   const verdict = providerAbsenceProbe_(state, rec, gId, missingSide);
   if (verdict === 'absent') {
-    // Provider-proven genuine deletion: enter the existing two-round flow, but
-    // mark it providerProven so it may bypass the operator disable at apply time.
-    const cand = observeTaskDeletionCandidate_(state, rec, gId, missingSide, snap, roundId, progress);
-    if (cand) cand.providerProven = true;
+    // Provider-proven genuine deletion.  Deletions are disabled, so the
+    // counterpart is NOT removed: the mapping is retired and both sides are
+    // left to live on their own.
+    retireCompletedMapping_(state, rec, gId, missingSide, roundId);
     return;
   }
   if (verdict === 'alive') {
@@ -1944,9 +1933,9 @@ function finalizeTaskDeletion_(state, snap, gId, rec, missingSide) {
 function remoteDeleteForMissingSide_(gId, rec, missingSide) {
   try {
     if (missingSide === 'google') {
-      deleteMsTask_(rec.msListId, rec.msId);
+      providerDeleteTask_('microsoft', rec.msListId, rec.msId);
     } else if (missingSide === 'microsoft') {
-      deleteGTask_(rec.gListId, gId);
+      providerDeleteTask_('google', rec.gListId, gId);
     }
     return { alreadyGone: false };
   } catch (e) {
@@ -1965,8 +1954,7 @@ function preparedDeletionJournal_(candidate) {
     msListId: candidate.msListId,
     gUpdated: candidate.gUpdated || null,
     msUpdated: candidate.msUpdated || null,
-    preparedAt: new Date().toISOString(),
-    providerProven: !!candidate.providerProven
+    preparedAt: new Date().toISOString()
   };
 }
 
@@ -2019,7 +2007,7 @@ function recoverPreparedTaskDeletions_(state, snap) {
       return;
     }
     clearDeletionJournalInventoryBlock_(journal);
-    if (journal.phase === 'paused' && !journal.providerProven) {
+    if (journal.phase === 'paused') {
       clearPendingTaskDeletion_(state, gId);
       if (snap.safety && snap.safety.allowDeletions) {
         // Re-enabling deletion starts confirmation from scratch; a paused
@@ -2028,7 +2016,7 @@ function recoverPreparedTaskDeletions_(state, snap) {
       }
       return;
     }
-    if (!snap.safety.allowDeletions && !journal.providerProven) {
+    if (!snap.safety.allowDeletions) {
       journal.phase = 'paused';
       clearPendingTaskDeletion_(state, gId);
       return;
@@ -2071,9 +2059,7 @@ function applyConfirmedTaskDeletions_(state, snap, roundId, progress) {
     }
   });
   recoverPreparedTaskDeletions_(state, snap);
-  // A provider-proven absence (W3) is a confirmed genuine deletion and may
-  // bypass the operator disable: the only way deletions=false still deletes.
-  if (!snap.safety.allowDeletions && !hasProviderProvenDeletionIntent_(state)) return progress;
+  if (!snap.safety.allowDeletions) return progress;
   const toDelete = [];
   Object.keys(state.pendingTaskDeletions).forEach(function(gId) {
     const candidate = state.pendingTaskDeletions[gId];
@@ -2114,12 +2100,74 @@ function applyConfirmedTaskDeletions_(state, snap, roundId, progress) {
     progress.durableJournalTaskIds[gId] = true;
     toDelete.push({ gId: gId, rec: rec, missingSide: currentMissingSide });
   });
-  if (toDelete.length > 0) {
+  // Bound the remote delete set per round.  Journals for the
+  // selected slice are committed in ONE durable save (unchanged v0.5.0 contract),
+  // then only that slice is deleted remotely.  Over-cap candidates keep their
+  // pendingTaskDeletions entry and confirmations and are retried next round.
+  const selected = toDelete.slice(0, TASK_DELETE_MAX_PER_ROUND);
+  const deferred = toDelete.length - selected.length;
+  // Journals were written inside the loop above; drop the over-cap ones so
+  // recovery can never delete a candidate this round chose not to touch.
+  // This runs BEFORE saveDeletionJournalDurably_ so the durable projection and
+  // the final commit both agree on the deferred set.
+  const deferredItems = toDelete.slice(TASK_DELETE_MAX_PER_ROUND);
+  deferredItems.forEach(function(item) {
+    delete state.deletionJournal[item.gId];
+    delete progress.durableJournalTaskIds[item.gId];
+  });
+  if (deferred > 0) {
+    console.log('[DeleteBatch] ' + selected.length + ' of ' + toDelete.length +
+      ' confirmed deletions selected this round; ' + deferred + ' deferred to the next round');
+  }
+  if (selected.length > 0) {
     saveDeletionJournalDurably_(state, progress);
-    toDelete.forEach(function(item) {
+    selected.forEach(function(item) {
       assertDestructiveTimeBudget_('TIME_BUDGET_TASK_DELETE_REMOTE');
       remoteDeleteForMissingSide_(item.gId, item.rec, item.missingSide);
       finalizeTaskDeletion_(state, snap, item.gId, item.rec, item.missingSide);
+    });
+  }
+  // A deferred candidate must survive this round's durable projection.
+  //
+  // normalizeStateV3_ enforces a frozen invariant: a pendingTaskDeletions entry
+  // with confirmations > 1 MUST already own a prepared deletion journal, and is
+  // discarded as legacy residue otherwise.  A deferred candidate has no journal
+  // by construction (its journal was withdrawn above), so it is demoted back to
+  // 1/2 rather than left at 2/2.  The next round re-confirms it through the
+  // ordinary two-round path, which is the correct price for deferring.
+  //
+  // The demotion must also be mirrored into SYNC_ROUND_PROOF_BASELINE_ because
+  // persistSyncState_ writes strippedVolatileProofState_, which rebuilds
+  // pendingTaskDeletions from that round-start snapshot.
+  if (deferredItems.length > 0) {
+    deferredItems.forEach(function(item) {
+      let candidate = state.pendingTaskDeletions[item.gId];
+      if (!candidate) {
+        // Defensive: never lose the intent even if the entry was cleared.
+        // Only allow-listed fields (state.gs pendingTaskDeletions) may appear.
+        candidate = {
+          gId: item.gId,
+          msId: item.rec.msId,
+          missingSide: item.missingSide,
+          gListId: item.rec.gListId,
+          msListId: item.rec.msListId,
+          gUpdated: item.rec.gUpdated || null,
+          msUpdated: item.rec.msUpdated || null,
+          firstConfirmedAt: new Date().toISOString(),
+          lastConfirmedAt: new Date().toISOString(),
+          lastRoundId: roundId,
+          confirmations: 1
+        };
+        state.pendingTaskDeletions[item.gId] = candidate;
+      } else {
+        candidate.confirmations = 1;
+        candidate.lastRoundId = roundId;
+        candidate.lastConfirmedAt = new Date().toISOString();
+      }
+      if (SYNC_ROUND_PROOF_BASELINE_ && SYNC_ROUND_PROOF_BASELINE_.pendingTaskDeletions) {
+        SYNC_ROUND_PROOF_BASELINE_.pendingTaskDeletions[item.gId] =
+          cloneTaskDeletionValue_(candidate);
+      }
     });
   }
   return progress;
@@ -2383,7 +2431,7 @@ function resyncGoogleTaskMove_(state, snap, gId, gTask, rec, currentGListId,
       return blockTaskMove_(state, gId, rec, null, 'MOVE_VS_EDIT_CONFLICT');
     }
     assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_SOURCE_READ');
-    const freshBeforeCreate = oldMsTask ? getMsTask_(rec.msListId, rec.msId) : null;
+    const freshBeforeCreate = oldMsTask ? providerGetTask_('microsoft', rec.msListId, rec.msId) : null;
     if (msTaskChangedSinceMapping_(freshBeforeCreate, rec.msUpdated)) {
       return blockTaskMove_(state, gId, rec, null, 'MOVE_VS_EDIT_CONFLICT');
     }
@@ -2414,7 +2462,7 @@ function resyncGoogleTaskMove_(state, snap, gId, gTask, rec, currentGListId,
   }
 
   let movedMsTask = journal.newMsId
-    ? (snap.msTasksById[journal.newMsId] || getMsTask_(journal.targetMsListId, journal.newMsId))
+    ? (snap.msTasksById[journal.newMsId] || providerGetTask_('microsoft', journal.targetMsListId, journal.newMsId))
     : null;
   if (!movedMsTask && journal.newMsId) {
     // A known created destination must never be silently converted back into a
@@ -2468,7 +2516,7 @@ function resyncGoogleTaskMove_(state, snap, gId, gTask, rec, currentGListId,
     // rounds. Revalidate the old source every time; it may have been edited
     // while recovery was waiting.
     assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_CREATE_SOURCE_READ');
-    const freshBeforeDestinationCreate = getMsTask_(journal.oldMsListId, journal.oldMsId);
+    const freshBeforeDestinationCreate = providerGetTask_('microsoft', journal.oldMsListId, journal.oldMsId);
     if (freshBeforeDestinationCreate &&
         !msTaskMatchesMoveBaseline_(freshBeforeDestinationCreate, journal)) {
       return blockTaskMove_(state, gId, rec, journal, 'MOVE_VS_EDIT_CONFLICT');
@@ -2486,7 +2534,7 @@ function resyncGoogleTaskMove_(state, snap, gId, gTask, rec, currentGListId,
       assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_CREATE_JOURNAL_SAVE');
       persistSyncState_(state);
       assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_CREATE_REMOTE');
-      movedMsTask = createMsTask_(
+      movedMsTask = providerCreateTask_('microsoft',
         journal.targetMsListId,
         moveDestinationPayload_(gTask, journal)
       );
@@ -2517,7 +2565,7 @@ function resyncGoogleTaskMove_(state, snap, gId, gTask, rec, currentGListId,
   // temporarily invisible create, or a concurrent destination edit must leave
   // the old task intact instead of silently accepting divergent content.
   assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_DESTINATION_READ');
-  const freshDestination = getMsTask_(journal.targetMsListId, journal.newMsId);
+  const freshDestination = providerGetTask_('microsoft', journal.targetMsListId, journal.newMsId);
   if (!freshDestination) {
     return blockTaskMove_(state, gId, rec, journal, 'MOVE_DESTINATION_UNAVAILABLE');
   }
@@ -2529,14 +2577,14 @@ function resyncGoogleTaskMove_(state, snap, gId, gTask, rec, currentGListId,
   snap.msListByTask[movedMsTask.id] = journal.targetMsListId;
 
   assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_DELETE_SOURCE_READ');
-  const freshOld = getMsTask_(journal.oldMsListId, journal.oldMsId);
+  const freshOld = providerGetTask_('microsoft', journal.oldMsListId, journal.oldMsId);
   if (freshOld && !msTaskMatchesMoveBaseline_(freshOld, journal)) {
     return blockTaskMove_(state, gId, rec, journal, 'MOVE_VS_EDIT_CONFLICT');
   }
   if (freshOld) {
     try {
       assertDestructiveTimeBudget_('TIME_BUDGET_MOVE_DELETE_REMOTE');
-      deleteMsTask_(journal.oldMsListId, journal.oldMsId);
+      providerDeleteTask_('microsoft', journal.oldMsListId, journal.oldMsId);
     } catch (e) {
       if (!isNotFoundError_(e)) throw e;
     }
@@ -2796,13 +2844,13 @@ function taskMoveOperationLiveEvidence_(state, entry) {
   let inventoryComplete = true;
   try {
     uniqueIds_([journal.gListId, rec && rec.gListId]).forEach(function(gListId) {
-      const tasks = getGTasks_(gListId);
+      const tasks = providerGetTasks_('google', gListId);
       tasks.forEach(function(task) {
         if (task && task.id === journal.gId) gLocations[gListId] = task;
       });
     });
-    const targetTasks = getMsTasks_(journal.targetMsListId, { includeMoveExtension: true });
-    const oldMsTask = getMsTask_(journal.oldMsListId, journal.oldMsId);
+    const targetTasks = providerGetTasks_('microsoft', journal.targetMsListId, { includeMoveExtension: true });
+    const oldMsTask = providerGetTask_('microsoft', journal.oldMsListId, journal.oldMsId);
     const correlationCandidates = moveCorrelationCandidates_(state, {
       msTasksById: targetTasks.reduce(function(result, task) {
         result[task.id] = task;
@@ -3191,7 +3239,7 @@ function recurrenceAdvanceSweep_(state, snap, options) {
   function advanceGoogleDue_(rec, gId, msTask, histIds) {
     var due = googleDue_(msTask.dueDateTime);
     if (!due) return false;
-    updateGTask_(rec.gListId, gId, { due: due });
+    providerUpdateTask_('google', rec.gListId, gId, { due: due });
     (histIds || []).forEach(function (msId) { holdForCreate(msId); });
     result.advanced += 1;
     return true;
@@ -3200,12 +3248,12 @@ function recurrenceAdvanceSweep_(state, snap, options) {
   // snapshot could otherwise clobber a concurrent note edit.
   function stripOldMarker_(rec, gId) {
     var fresh = null;
-    try { fresh = getGTask_(rec.gListId, gId); } catch (e) { fresh = null; }
+    try { fresh = providerGetTask_('google', rec.gListId, gId); } catch (e) { fresh = null; }
     if (!fresh) return false;
     var notes = String(fresh.notes == null ? '' : fresh.notes);
     var stripped = stripTtsRecMarkerFromNotes_(notes);
     if (stripped === notes) return false;
-    updateGTask_(rec.gListId, gId, { notes: stripped });
+    providerUpdateTask_('google', rec.gListId, gId, { notes: stripped });
     result.markerStripped += 1;
     return true;
   }

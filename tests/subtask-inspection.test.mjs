@@ -106,7 +106,7 @@ test('apply is local-only and never calls provider POST PATCH DELETE', () => {
     'createMsChecklistItemNoRetry_', 'createGChecklistChildNoRetry_',
     'updateMsChecklistItemNoRetry_', 'updateGChecklistChildNoRetry_',
     'deleteMsChecklistItemNoRetry_', 'deleteGChecklistChildNoRetry_',
-    'createMsLinkedResourceNoRetry_', 'updateGTask_', 'updateMsTask_',
+    'updateGTask_', 'updateMsTask_',
     'createGTask_', 'createMsTask_', 'deleteGTask_', 'deleteMsTask_'
   ]) {
     c[name] = (...args) => { mutations.push(name); return args[0]; };

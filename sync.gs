@@ -203,6 +203,38 @@ function reconcileMapped_(state, snap, startedAt, roundId, progress) {
       delete state.g2m[gId];
       continue;
     }
+    // Dual-cadence.  A fast tick only merges pairs that actually
+    // carried delta evidence, and it never lets a missing side reach the
+    // deletion machinery: blockTaskDeletionForUnavailablePair_ clears pending
+    // candidates, so running it here would reset the two-round confirmation on
+    // every fast tick and deletions would never converge.  Everything a fast
+    // tick cannot decide safely is deferred to the next full reconciliation
+    // tick, which keeps the 132-item fail-closed contract untouched.
+    if (snap.cadenceMode === 'fast') {
+      if (!snap.incrementalPairIds || !snap.incrementalPairIds[gId]) continue;
+      if (isPairAbandoned_(state, gId)) continue;
+      if (isListPairReserved_(snap, rec.gListId, rec.msListId)) continue;
+      if (state.taskMoveJournal && state.taskMoveJournal[gId]) continue;
+      if (state.deletionJournal[gId]) continue;
+      const fastGTask = snap.gTasksById[gId] || null;
+      const fastMsTask = snap.msTasksById[rec.msId] || null;
+      if (!fastGTask || !fastMsTask) continue;
+      if (snap.msListByTask[rec.msId] && snap.msListByTask[rec.msId] !== rec.msListId) continue;
+      const fastGListId = snap.gListByTask[gId] || rec.gListId;
+      if (fastGListId !== rec.gListId) continue;
+      if ((state.listMap[fastGListId] || null) !== rec.msListId) continue;
+      try {
+        ordinaryReconcileMappedPair_(state, rec, fastGTask, fastMsTask, fastGListId, snap.safety, {
+          diff3Enabled: true,
+          nowMs: startedAt,
+          cache: notesUserCacheAdapter_()
+        });
+      } catch (e) {
+        if (!isContainedPairMutationError_(e)) throw e;
+        containPairMutationFailure_(progress, gId, e);
+      }
+      continue;
+    }
     // W1c: an operator-abandoned pair is excluded from ordinary reconciliation
     // entirely.  The mapping stays in place, which is what keeps the exact IDs
     // reserved so createUnmapped_ cannot refill the gap.
@@ -283,12 +315,10 @@ function reconcileMapped_(state, snap, startedAt, roundId, progress) {
         } else {
           console.warn('[DeleteBlocked] Both tasks are missing; SYNC_ALLOW_DELETIONS=false, retaining mapping and not creating a tombstone: ' + taskLabel_(gId, null));
         }
-        // W3: when the absence-probe capability is enabled, a deletions-disabled
-        // round still reaches a terminal state (retire completed / hold / proven
-        // deletion) instead of permanently retaining the mapping plus daily churn.
-        if (absenceTerminalEnabled_(snap)) {
-          resolveAbsenceTerminalState_(state, rec, gId, missingSide, snap, roundId, progress);
-        }
+        // A deletions-disabled round still reaches a terminal state (retire
+        // completed / hold / proven deletion) instead of permanently retaining
+        // the mapping plus daily churn.
+        resolveAbsenceTerminalState_(state, rec, gId, missingSide, snap, roundId, progress);
       } else {
         observeTaskDeletionCandidate_(state, rec, gId, missingSide, snap, roundId, progress);
       }
@@ -413,8 +443,8 @@ function taskCreateOperationEvidence_(entry) {
   let tasks;
   try {
     tasks = batch.direction === 'google_to_microsoft'
-      ? getMsTasks_(item.destinationListId, { includeTaskCreateExtension: true })
-      : getGTasks_(item.destinationListId);
+      ? providerGetTasks_('microsoft', item.destinationListId, { includeTaskCreateExtension: true })
+      : providerGetTasks_('google', item.destinationListId);
   } catch (e) {
     throw new Error('TASK_CREATE_OPERATION_INVENTORY_INCOMPLETE');
   }
@@ -440,12 +470,30 @@ function taskCreateOperationDigest_(operation, entry, evidence) {
 
 function taskCreateBatchCandidates_(state, snap) {
   const result = [];
+  // Retention anti-resurrection: a pair evicted by the retention sweep still
+  // exists on both providers, so without this guard it would look unmapped and
+  // be recreated as a duplicate.  Built once per round; inert when nothing has
+  // been retired.
+  const retiredGuard = buildRetiredPairGuard_(state);
+  // Retention completed-import block.  `retiredPairs` evidence only lives for
+  // 30 days, so a pair evicted by the retention sweep would look like an
+  // ordinary unmapped completed task once its tombstone expires and would be
+  // recreated on both sides.  The scalar watermark in state closes that hole
+  // permanently; PURGE mode only, built once per round.
+  const completedImportBlock = typeof completedImportBlockContext_ === 'function'
+    ? completedImportBlockContext_(state, Date.now()) : null;
+  const blocksCompletedImport = function(task, side) {
+    return completedImportBlock !== null && typeof completedImportBlockedWith_ === 'function' &&
+      completedImportBlockedWith_(completedImportBlock, task, side);
+  };
   // Ownership is a safety boundary even while subtask capability is OFF.
   const subtaskReservations = typeof subtaskClassificationReservations_ === 'function'
     ? subtaskClassificationReservations_(state, snap, snap && snap.safety)
     : subtaskOwnershipReservations_(state);
   Object.keys(snap.gTasksById || {}).sort().forEach(function(gId) {
     if (state.g2m[gId] || state.tombstones.g[gId] || state.deletionJournal[gId] || state.taskMoveJournal[gId] || subtaskReservations.reservedGoogleIds[gId]) return;
+    if (isRetiredPairCandidate_(retiredGuard, gId, null, snap.gTasksById[gId], 'google')) return;
+    if (blocksCompletedImport(snap.gTasksById[gId], 'google')) return;
     const listId = snap.gListByTask[gId], destination = state.listMap[listId];
     if (listId && destination && !isGListFaulted_(state, listId) && !isMsListFaulted_(state, destination) &&
         !isListPairReserved_(snap, listId, destination) &&
@@ -457,6 +505,8 @@ function taskCreateBatchCandidates_(state, snap) {
   Object.keys(snap.msTasksById || {}).sort().forEach(function(msId) {
     if (RECURRENCE_ADVANCE_CREATE_HOLDS_ && RECURRENCE_ADVANCE_CREATE_HOLDS_[msId]) return;
     if (state.m2g[msId] || state.tombstones.m[msId] || hasDeletionJournalForMsTask_(state, msId) || hasMoveJournalForMsTask_(state, msId) || subtaskReservations.reservedMicrosoftIds[msId]) return;
+    if (isRetiredPairCandidate_(retiredGuard, null, msId, snap.msTasksById[msId], 'microsoft')) return;
+    if (blocksCompletedImport(snap.msTasksById[msId], 'microsoft')) return;
     const msListId = snap.msListByTask[msId];
     const gListId = Object.keys(state.listMap).find(function(id) {
       return state.listMap[id] === msListId && (!snap.activeGListIds || !!snap.activeGListIds[id]) && !isGListFaulted_(state, id);
@@ -634,7 +684,7 @@ function createUnmappedBatch_(state, snap, startedAt) {
       if (progress.boundary === index) {
         taskCreateRequireTime_(startedAt);
         const recoveryMsTasks = batch.direction === 'google_to_microsoft'
-          ? getMsTasks_(item.destinationListId, { includeTaskCreateExtension: true }) : null;
+          ? providerGetTasks_('microsoft', item.destinationListId, { includeTaskCreateExtension: true }) : null;
         const recoveryMsById = recoveryMsTasks ? recoveryMsTasks.reduce(function(result, task) { result[task.id] = task; return result; }, {}) : snap.msTasksById;
         const recoveryMsListById = recoveryMsTasks ? recoveryMsTasks.reduce(function(result, task) { result[task.id] = item.destinationListId; return result; }, {}) : snap.msListByTask;
         const candidates = batch.direction === 'google_to_microsoft'
@@ -674,8 +724,8 @@ function createUnmappedBatch_(state, snap, startedAt) {
       taskCreateRequireTime_(startedAt);
       let created;
       created = batch.direction === 'google_to_microsoft'
-        ? createMsTask_(item.destinationListId, JSON.parse(item.payloadJson))
-        : createGTask_(item.destinationListId, JSON.parse(item.payloadJson));
+        ? providerCreateTask_('microsoft', item.destinationListId, JSON.parse(item.payloadJson))
+        : providerCreateTask_('google', item.destinationListId, JSON.parse(item.payloadJson));
       if (!created || !created.id) return;
       progress.entries[index] = { status: 'ACKED', destinationId: created.id };
       delete progress.boundary;
@@ -691,8 +741,8 @@ function createUnmappedBatch_(state, snap, startedAt) {
     } else if (ack.status === 'ACKED') {
       taskCreateRequireTime_(startedAt);
       destinations[index] = batch.direction === 'google_to_microsoft'
-        ? (snap.msTasksById[ack.destinationId] || getMsTask_(item.destinationListId, ack.destinationId))
-        : (snap.gTasksById[ack.destinationId] || getGTasks_(item.destinationListId).find(function(task) {
+        ? (snap.msTasksById[ack.destinationId] || providerGetTask_('microsoft', item.destinationListId, ack.destinationId))
+        : (snap.gTasksById[ack.destinationId] || providerGetTasks_('google', item.destinationListId).find(function(task) {
           return task.id === ack.destinationId;
         }));
       if (!destinations[index]) return;
@@ -708,16 +758,16 @@ function createUnmappedBatch_(state, snap, startedAt) {
       const item = batch.items[index], ack = progress.entries[index];
       if (!ack || ack.status !== 'ACKED') return;
       taskCreateRequireTime_(startedAt);
-      const task = getGTask_(item.destinationListId, ack.destinationId);
+      const task = providerGetTask_('google', item.destinationListId, ack.destinationId);
       if (!task) return;
       const notes = String(task.notes == null ? '' : task.notes);
       const first = notes.indexOf(item.sentinel), second = notes.indexOf(item.sentinel, first + item.sentinel.length);
       if (second >= 0) { progress.entries[index] = { status: 'HELD_MULTI' }; taskCreateProgressWrite_(progress); return; }
       if (first >= 0) {
         taskCreateRequireTime_(startedAt);
-        updateGTask_(item.destinationListId, ack.destinationId, { notes: notes.slice(0, first) + notes.slice(first + item.sentinel.length) });
+        providerUpdateTask_('google', item.destinationListId, ack.destinationId, { notes: notes.slice(0, first) + notes.slice(first + item.sentinel.length) });
         taskCreateRequireTime_(startedAt);
-        const verified = getGTask_(item.destinationListId, ack.destinationId);
+        const verified = providerGetTask_('google', item.destinationListId, ack.destinationId);
         if (!verified || String(verified.notes || '').indexOf(item.sentinel) >= 0) return;
         snap.gTasksById[ack.destinationId] = verified;
         snap.gListByTask[ack.destinationId] = item.destinationListId;
@@ -739,11 +789,11 @@ function createUnmappedBatch_(state, snap, startedAt) {
     if (currentFingerprint !== item.sourceFingerprint) {
       taskCreateRequireTime_(startedAt);
       const updated = batch.direction === 'google_to_microsoft'
-        ? updateMsTask_(msListId, destination.id, msUpdatePayloadFromGoogle_(source, destination))
-        : updateGTask_(gListId, source.id, googlePayloadFromMs_(destination, 'update'));
+        ? providerUpdateTask_('microsoft', msListId, destination.id, msUpdatePayloadFromGoogle_(source, destination))
+        : providerUpdateTask_('google', gListId, source.id, googlePayloadFromMs_(destination, 'update'));
       taskCreateRequireTime_(startedAt);
       const verified = batch.direction === 'google_to_microsoft'
-        ? getMsTask_(msListId, destination.id) : getGTask_(gListId, source.id);
+        ? providerGetTask_('microsoft', msListId, destination.id) : providerGetTask_('google', gListId, source.id);
       if (!updated || !verified) throw new Error('TASK_CREATE_FINALIZE_UPDATE_FAILED: known destination could not be verified.');
       if (batch.direction === 'google_to_microsoft') {
         destinations[index] = verified;

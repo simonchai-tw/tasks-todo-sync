@@ -1,6 +1,7 @@
 /* Step 4: resource visibility projection. Not file synchronization.
- * Native Microsoft linkedResources create is probe-gated and stays uninvoked.
- * Google → Microsoft uses a managed body block until live create evidence exists.
+ * Microsoft linkedResources are projected read-only into a managed body block;
+ * the engine never creates native Microsoft linkedResources.
+ * Google → Microsoft uses the same managed body block.
  * The managed block is stripped before ordinary notes fingerprints and merge.
  */
 
@@ -434,20 +435,6 @@ function googleNotesWriteBlocked_(googleTask) {
   return !!(googleTask && googleTask.assignmentInfo && typeof googleTask.assignmentInfo === 'object');
 }
 
-function nativeLinkedResourceCreateEffective_(safety) {
-  /* Probe-gated: requested flag is recorded, but create stays uninvoked. */
-  return false && !!(safety && safety.enableNativeLinkedResources);
-}
-
-function createMsLinkedResourceNoRetry_(listId, taskId, body) {
-  return graphFetch_(MS_TODO_BASE + '/' + encodeURIComponent(listId) + '/tasks/' +
-    encodeURIComponent(taskId) + '/linkedResources', {
-      method: 'post',
-      payload: JSON.stringify(body || {}),
-      __noRetry: true
-    });
-}
-
 /* Per-pair MS linkedResources observation, wired into ordinaryReconcileMappedPair_
  * via field-merge.gs. Default: UNOBSERVED (undefined) so the M->G branch stays
  * closed exactly as before. A round that wants the observation overrides this
@@ -488,10 +475,6 @@ function planResourceProjection_(googleTask, msTask, rec, safety, userNotesGoogl
     Array.isArray(msObservation.items)) ? msObservation.items : null;
   var msObservationComplete = msObservedItems !== null;
   var msResources = msObservationComplete ? projectMicrosoftResources_(msTask, msObservedItems) : [];
-
-  if (nativeLinkedResourceCreateEffective_(safety)) {
-    diagnostic.push('NATIVE_LINKED_RESOURCE_CREATE_SKIPPED');
-  }
 
   var msUser = userNotesMicrosoft == null ? (msParsed.canonicalUserNotes || '') : userNotesMicrosoft;
   if (notesWriteAllowed_(msParsed.status)) {

@@ -88,10 +88,12 @@ function claspGasAllowlist(text) {
     .map((line) => line.slice(1))
     .sort();
 }
-// 21 since 2026-11-17: calendar-intake.gs and subtask-move.gs
-// joined the deployable set (19 since 2026-10-12: task-create-recovery.gs).
+// 24 since 2026-12-07: provider-adapter.gs (v2.0 provider abstraction layer)
+// joined the deployable set (23 since 2026-12-06: retention.gs, v2.0 P4-lite;
+//  21 since 2026-11-17: calendar-intake.gs and subtask-move.gs;
+//  19 since 2026-10-12: task-create-recovery.gs).
 const canonicalGasFiles = [...GAS_SOURCE_FILES].sort();
-assert(canonicalGasFiles.length === 21, `Expected 21 canonical .gs files, found ${canonicalGasFiles.length}`);
+assert(canonicalGasFiles.length === 24, `Expected 24 canonical .gs files, found ${canonicalGasFiles.length}`);
 assert(JSON.stringify(claspGasAllowlist(rootClaspignore)) === JSON.stringify(canonicalGasFiles),
   'Root .claspignore GAS allowlist must match canonical deployable set');
 assert(JSON.stringify(claspGasAllowlist(packagedClaspignore)) === JSON.stringify(canonicalGasFiles),

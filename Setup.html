@@ -674,6 +674,46 @@
               <span class="slider"></span>
             </label>
           </div>
+          <div class="preference-row">
+            <div>
+              <span class="preference-label">Calendar intake</span>
+              <span class="preference-detail">Import calendar changes back into tasks (one-way projection only when off)</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="prefCalendarIntake" onchange="savePreferences()">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="preference-row">
+            <div>
+              <span class="preference-label">Time badge</span>
+              <span class="preference-detail">Append the synced time to task notes as a visible badge</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="prefTimeBadge" onchange="savePreferences()">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="preference-row">
+            <div>
+              <span class="preference-label">Completed task retention</span>
+              <span class="preference-detail">Stop tracking completed pairs once both sides stay completed this long</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="prefRetentionMode" onchange="savePreferences()">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="preference-row" style="display:block;">
+            <div>
+              <span class="preference-label">Retention window (days)</span>
+              <span class="preference-detail">Minimum 14 days. Completed pairs are evicted from sync state after this window.</span>
+            </div>
+            <input class="email-input" id="prefRetentionDays" type="number" min="14" max="3650" step="1" placeholder="90">
+            <div class="actions-bar" style="margin-top:10px;">
+              <button class="btn btn-secondary" type="button" onclick="savePreferences()">Save retention</button>
+            </div>
+          </div>
           <div class="preference-row" style="display:block;">
             <div>
               <span class="preference-label">Alert email override</span>
@@ -1059,6 +1099,10 @@
           if (data && data.preferences) {
             document.getElementById('prefCalendarProjection').checked = data.preferences.calendarProjectionEnabled !== false;
             document.getElementById('prefCalendarReminder').checked = data.preferences.calendarReminderEnabled === true;
+            document.getElementById('prefCalendarIntake').checked = data.preferences.calendarIntakeEnabled !== false;
+            document.getElementById('prefTimeBadge').checked = data.preferences.timeBadgeEnabled === true;
+            document.getElementById('prefRetentionMode').checked = data.preferences.completedRetentionMode === 'PURGE';
+            document.getElementById('prefRetentionDays').value = data.preferences.completedRetentionDays || '';
             document.getElementById('prefAlertEmail').value = data.preferences.alertEmail || '';
           }
           if (data && data.microsoft && (data.microsoft.status === 'authorized' || data.microsoft.status === 'advanced')) {
@@ -1081,14 +1125,25 @@
         const input = {
           calendarProjectionEnabled: document.getElementById('prefCalendarProjection').checked,
           calendarReminderEnabled: document.getElementById('prefCalendarReminder').checked,
+          calendarIntakeEnabled: document.getElementById('prefCalendarIntake').checked,
+          timeBadgeEnabled: document.getElementById('prefTimeBadge').checked,
+          completedRetentionMode: document.getElementById('prefRetentionMode').checked ? 'PURGE' : 'OFF',
           alertEmail: document.getElementById('prefAlertEmail').value.trim()
         };
+        // A blank retention field means "leave the stored value alone" rather than
+        // "reset to default": the server rejects an empty string as a non-number.
+        const daysRaw = document.getElementById('prefRetentionDays').value.trim();
+        if (daysRaw !== '') input.completedRetentionDays = Number(daysRaw);
         status.hidden = false;
         status.textContent = 'Saving preferences…';
         google.script.run
           .withSuccessHandler(function(saved) {
             status.textContent = 'Preferences saved.';
-            if (saved) document.getElementById('prefAlertEmail').value = saved.alertEmail || '';
+            if (saved) {
+              document.getElementById('prefAlertEmail').value = saved.alertEmail || '';
+              document.getElementById('prefRetentionDays').value = saved.completedRetentionDays || '';
+              document.getElementById('prefRetentionMode').checked = saved.completedRetentionMode === 'PURGE';
+            }
           })
           .withFailureHandler(function(error) {
             status.textContent = 'Preferences could not be saved.';

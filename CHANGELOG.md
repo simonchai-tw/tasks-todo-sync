@@ -4,6 +4,45 @@ All notable changes to this project are documented here.
 
 Historical entries below describe each release at the time it shipped, including defaults that later changed. For current installation behavior, use the [README](README.md), [Quick start](docs/quick-start.md), [Deployment guide](docs/deployment.md), and [current audit](docs/audit.md). Subtask and checklist synchronization, Time Bridge (due time and reminder synchronization), and Google Calendar projection are on by default; the projection popup reminder and the notes time badge stay off unless you turn them on.
 
+## 2.0.0 — 2026-12-08
+
+The first stable release of the 2.0 line. It changes how a round reads the two providers, adds bounded completed-task retention, and fixes a deletion path that could remove a Microsoft task while deletion was switched off. No new OAuth scope and no re-authorization are required; every existing installation keeps its stored settings.
+
+### Faster rounds with a full reconciliation safety net
+
+A sync round now reads only what changed since the previous round — Google Tasks by its update watermark, Microsoft To Do by its delta feed — instead of re-reading both complete task inventories. Every sixth round still performs the full reconciliation, because a hard deletion is something no change feed can prove. A round that has lost its change-feed token falls back to a full read and re-seeds the token instead of failing. On the verification account a fast round took 6.0–9.2 s against 13.0–21.1 s for a full round.
+
+### Completed-task retention
+
+Mapping records for pairs that both providers report completed are now evicted once the later of the two completion timestamps is older than the retention window (90 days by default, 14-day floor). Evicted pairs are remembered by id and fingerprint so they are not recreated as duplicates, and a genuinely reopened task still synchronizes. Set `SYNC_COMPLETED_RETENTION_MODE=OFF` to keep completed history, or change the window with `SYNC_COMPLETED_RETENTION_DAYS` (14–3650).
+
+### Bounded deletions per round
+
+A round now deletes at most 15 remote tasks. A larger backlog keeps its confirmation state and converges over the following rounds instead of spending one round on a long delete sequence, which keeps a round inside the Apps Script execution limit on large accounts.
+
+### Deletion safety fix
+
+With deletion switched off, a pair whose Google side was deleted in the Google Tasks UI used to have its Microsoft counterpart deleted by the engine anyway, because a provider-proven absence bypassed the deletion switch. A live measurement recorded a Google-originated recurring task clearing its Microsoft counterpart daily. The engine now retires the mapping and leaves the counterpart alone, so each side lives its own life exactly as the deletion switch promises. A pair missing on both sides is probed on both sides before anything is retired.
+
+### Category and importance mapping requires confirmation
+
+Writing Microsoft importance and categories from Google Tasks is no longer controlled by a property switch. It now requires an explicit confirmation: a preview that returns only opaque ids and counts, the preview token, and an acknowledgement string. Without a durable confirmation record the engine performs zero Microsoft metadata writes. The preview reports whether writes are confirmed, not whether a switch is set.
+
+### Simplified defaults
+
+Time Bridge, subtask and checklist synchronization, recurrence advancement, notes three-way merge and the provider change feeds are core capabilities and are always on. Seven developmental switches are no longer read; stale properties are ignored. Microsoft linked resources are projected read-only into the managed body block, and the engine never creates native Microsoft linked resources.
+
+### Setup wizard
+
+The wizard now exposes six controls instead of two: calendar projection, calendar projection reminder, calendar-backed due intake, the notes time badge, the completed-task retention window and the completed-task retention mode. Every control reuses the existing fail-closed validation, and the wizard reports the clamped effective retention window so the UI never shows a number the engine would not honour. A blank retention field leaves the stored value alone.
+
+### Verification
+
+- `npm test`: 794/794 passing.
+- `npm run check` (static validation + 35-file package dry-run), `npm run docs:check` (794/794, v2.0.0) and `git diff --check`: clean.
+- Version `2.0.0` is consistent across `package.json`, `package-lock.json`, `docs/reliability.json`, the website badge, this changelog and the companion project (`Version`, `FileVersion`, `AssemblyVersion`).
+- Runtime: 24 canonical Apps Script source files.
+
 ## 1.5.0 — 2026-12-01
 
 The first stable release of the 1.5 line. Synchronization behavior is identical to 1.5.0-rc.2, which is carried forward unchanged: calendar-backed due intake, crash-safe subtask moves, recurring-task advancement, notes three-way merge, and due-date fingerprint alignment are core behavior. This release removes engine code that no longer had a caller and corrects one documentation statement. No new OAuth scope and no re-authorization are required.

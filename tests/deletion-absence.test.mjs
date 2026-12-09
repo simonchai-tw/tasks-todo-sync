@@ -71,15 +71,14 @@ function mkSnap({ gPresent = true, msPresent = true, g = {}, m = {}, ...flags } 
   const {
     inventoryComplete = true,
     allowDeletions = true,
-    allowTaskMoves = false,
-    absenceProbe = true
+    allowTaskMoves = false
   } = flags;
   return {
     activeGListIds: { 'g-list': true },
     gTaskInventoryListIds: { 'g-list': true },
     msTaskInventoryListIds: { 'ms-list': true },
     inventoryComplete,
-    safety: { allowDeletions, allowTaskMoves, absenceProbe },
+    safety: { allowDeletions, allowTaskMoves },
     gTasksById: gPresent ? { 'g-task': gTask(g) } : {},
     msTasksById: msPresent ? { 'ms-task': msTask(m) } : {},
     gListByTask: gPresent ? { 'g-task': 'g-list' } : {},
@@ -134,7 +133,7 @@ test('iron 2: an incomplete inventory writes no deletion evidence at all', () =>
   const state = mkState(c);
   bootstrap(c, state);
   const deletes = countDeletes(c);
-  const snap = mkSnap({ gPresent: false, inventoryComplete: false, allowDeletions: true, absenceProbe: true });
+  const snap = mkSnap({ gPresent: false, inventoryComplete: false, allowDeletions: true });
   const progress = {};
 
   c.reconcileMapped_(state, snap, Date.now(), 'round-1', progress);
@@ -157,10 +156,10 @@ test('iron 3: a task that is alive by id must never trigger a remote delete', ()
   c.getGTask_ = () => gTask();
   const progress = {};
 
-  c.reconcileMapped_(state, mkSnap({ gPresent: false, allowDeletions: true, absenceProbe: true }), Date.now(), 'round-1', progress);
+  c.reconcileMapped_(state, mkSnap({ gPresent: false, allowDeletions: true }), Date.now(), 'round-1', progress);
   assert.ok(state.pendingTaskDeletions['g-task'], 'round 1 may still register a candidate');
 
-  const snap2 = mkSnap({ gPresent: false, allowDeletions: true, absenceProbe: true });
+  const snap2 = mkSnap({ gPresent: false, allowDeletions: true });
   c.reconcileMapped_(state, snap2, Date.now(), 'round-2', progress);
   c.applyConfirmedTaskDeletions_(state, snap2, 'round-2', progress);
 
@@ -198,7 +197,7 @@ test('W3: an absence that was never completed must HOLD, not retire the mapping'
   c.getGTask_ = () => { throw new Error('NO_PROVIDER_IN_TEST'); };
 
   c.reconcileMapped_(
-    state, mkSnap({ gPresent: false, allowDeletions: false, absenceProbe: true }), Date.now(), 'round-1', {}
+    state, mkSnap({ gPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
   );
 
   assert.equal(state.retiredPairs['g-task'], undefined,
@@ -220,7 +219,7 @@ test('W3: an absence that WAS completed retires the mapping without deleting the
   c.getGTask_ = () => { throw new Error('NO_PROVIDER_IN_TEST'); };
 
   c.reconcileMapped_(
-    state, mkSnap({ gPresent: false, allowDeletions: false, absenceProbe: true }), Date.now(), 'round-1', {}
+    state, mkSnap({ gPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
   );
 
   assert.ok(state.retiredPairs['g-task'], 'a completed pair is retired');
@@ -237,7 +236,7 @@ test('W3: a hold blocks automatic creation on the surviving list and survives TT
   c.getGTask_ = () => { throw new Error('NO_PROVIDER_IN_TEST'); };
 
   c.reconcileMapped_(
-    state, mkSnap({ gPresent: false, allowDeletions: false, absenceProbe: true }), Date.now(), 'round-1', {}
+    state, mkSnap({ gPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
   );
 
   assert.equal(state.listCreateGuards['ms-list'].reason, 'ABSENCE_HOLD',
@@ -262,7 +261,7 @@ test('W3: a provider error during the absence probe is fail-closed, not a termin
   c.getGTask_ = () => { throw new Error('HTTP 503: service unavailable'); };
 
   c.reconcileMapped_(
-    state, mkSnap({ gPresent: false, allowDeletions: false, absenceProbe: true }), Date.now(), 'round-1', {}
+    state, mkSnap({ gPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
   );
 
   assert.equal(state.retiredPairs['g-task'], undefined, 'a provider error must not retire');
@@ -270,40 +269,37 @@ test('W3: a provider error during the absence probe is fail-closed, not a termin
   assert.ok(state.g2m['g-task'], 'the mapping must be retained untouched');
 });
 
-test('W3 is inert unless the capability is enabled for the round', () => {
+test('broken-chain recovery always runs: no knob can make it inert', () => {
   const c = load();
   const state = mkState(c);
   bootstrap(c, state);
   c.getGTask_ = () => { throw new Error('NO_PROVIDER_IN_TEST'); };
 
+  // The retired knob must not gate the terminal state any more, and a stale
+  // property from an older install must not resurrect the retain-and-wait path.
+  c.PropertiesService.getScriptProperties().setProperty('SYNC_ENABLE_ABSENCE_TERMINAL', 'false');
   c.reconcileMapped_(
-    state, mkSnap({ gPresent: false, allowDeletions: false, absenceProbe: false }), Date.now(), 'round-1', {}
+    state, mkSnap({ gPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
   );
 
-  assert.equal(state.retiredPairs['g-task'], undefined);
-  assert.equal(state.absenceHolds['g-task'], undefined);
-  assert.equal(state.listCreateGuards['ms-list'], undefined);
-  assert.ok(state.g2m['g-task'], 'legacy retain-and-wait behaviour is preserved when disabled');
+  assert.ok(state.absenceHolds['g-task'], 'an unexplained absence is held even with the stale property off');
+  assert.ok(state.listCreateGuards['ms-list'], 'the surviving list create guard is set');
 });
 
-test('the absence-terminal capability reaches snap.safety and defaults to off', () => {
-  // Until this flag existed the capability was unreachable: lifecycle.gs read
-  // snap.safety.absenceProbe but nothing ever set it, so the terminal states were
-  // dead code in production.
+test('the retired absence-terminal property is inert and never reaches snap.safety', () => {
   const off = load();
-  assert.equal(off.getSafetyConfig_().absenceProbe, false, 'must default to off');
+  assert.equal(off.getSafetyConfig_().absenceProbe, undefined, 'the field is gone from the safety object');
 
   const on = load();
   on.PropertiesService.getScriptProperties().setProperty('SYNC_ENABLE_ABSENCE_TERMINAL', 'true');
-  assert.equal(on.getSafetyConfig_().absenceProbe, true);
-  assert.equal(on.buildSnapshot_ === undefined, false, 'buildSnapshot_ still present');
+  assert.equal(on.getSafetyConfig_().absenceProbe, undefined, 'a stale true property stays inert');
 
   const bad = load();
   bad.PropertiesService.getScriptProperties().setProperty('SYNC_ENABLE_ABSENCE_TERMINAL', 'yes');
-  assert.throws(() => bad.getSafetyConfig_(), /SYNC_ABSENCE_TERMINAL_FLAG_INVALID/);
+  assert.doesNotThrow(() => bad.getSafetyConfig_(), 'an invalid stale value no longer fails the round');
 });
 
-test('an operator disable keeps provider-proven deletion evidence and drops the rest', () => {
+test('an operator disable drops every deletion candidate, proven or not', () => {
   const c = load();
   const state = c.newState_();
   state.pendingTaskDeletions = {
@@ -311,10 +307,81 @@ test('an operator disable keeps provider-proven deletion evidence and drops the 
     'g-plain': { gId: 'g-plain', msId: 'ms-plain', confirmations: 1 }
   };
   c.pauseTaskDeletions_(state);
-  // Discarding the only evidence of a confirmed genuine deletion would let the
-  // next round resurrect the task on the side the user deleted it from.
-  assert.ok(state.pendingTaskDeletions['g-proven'],
-    'provider-proven evidence survives the operator disable');
+  // Deletions are disabled: no candidate may survive to be applied on a later
+  // round, whatever evidence it carried.  A stale providerProven field on an
+  // imported record must not buy it a bypass.
+  assert.equal(state.pendingTaskDeletions['g-proven'], undefined,
+    'a stale provider-proven candidate is dropped by the disable');
   assert.equal(state.pendingTaskDeletions['g-plain'], undefined,
     'an unproven candidate is dropped by the disable');
+});
+
+test('a provider-proven absence with deletions off retires the mapping without deleting', () => {
+  const c = load();
+  const state = mkState(c);
+  bootstrap(c, state);
+  const deletes = countDeletes(c);
+  // Genuine deletion on the Google side: GET-by-id returns null (404).
+  c.getGTask_ = () => null;
+  c.getMsTask_ = () => null;
+
+  c.reconcileMapped_(
+    state, mkSnap({ gPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
+  );
+
+  assert.ok(state.retiredPairs['g-task'], 'a provider-proven absence retires the mapping');
+  assert.equal(state.absenceHolds['g-task'], undefined, 'a proven absence is not an unexplained hold');
+  assert.equal(state.g2m['g-task'], undefined, 'the mapping leaves the active table');
+  assert.equal(state.pendingTaskDeletions['g-task'], undefined, 'no deletion candidate is created');
+  assert.deepEqual(deletes, { google: [], microsoft: [] }, 'the counterpart must NOT be deleted');
+});
+
+test('both sides absent probes both providers and holds when either is still reachable', () => {
+  const c = load();
+  const state = mkState(c);
+  bootstrap(c, state);
+  const deletes = countDeletes(c);
+  // The Google side is gone but the Microsoft task is still reachable by id:
+  // the inventory gap is a filter artifact, so nothing may be retired.
+  c.getGTask_ = () => null;
+  c.getMsTask_ = () => msTask();
+
+  c.reconcileMapped_(
+    state, mkSnap({ gPresent: false, msPresent: false, allowDeletions: false }), Date.now(), 'round-1', {}
+  );
+
+  assert.equal(state.retiredPairs['g-task'], undefined, 'a reachable side must not retire the mapping');
+  assert.equal(state.absenceHolds['g-task'], undefined, 'a filter artifact is not an unexplained hold');
+  assert.ok(state.taskDeletionConflicts['g-task'], 'the filter artifact is recorded as a conflict');
+  assert.ok(state.g2m['g-task'], 'the mapping must be retained');
+  assert.deepEqual(deletes, { google: [], microsoft: [] });
+});
+
+test('apply never deletes while deletions are off, even with a stale proven candidate', () => {
+  const c = load();
+  const state = mkState(c);
+  bootstrap(c, state);
+  const deletes = countDeletes(c);
+  const snap = mkSnap({ gPresent: false, allowDeletions: false });
+  // An imported or legacy record may still carry the retired providerProven
+  // field.  It must not buy a bypass at apply time.
+  state.pendingTaskDeletions['g-task'] = {
+    gId: 'g-task', msId: 'ms-task', missingSide: 'google',
+    gListId: 'g-list', msListId: 'ms-list',
+    gUpdated: null, msUpdated: null,
+    firstConfirmedAt: new Date().toISOString(),
+    lastConfirmedAt: new Date().toISOString(),
+    lastRoundId: 'round-1',
+    confirmations: 2,
+    providerProven: true
+  };
+
+  c.applyConfirmedTaskDeletions_(state, snap, 'round-1', {});
+
+  assert.deepEqual(deletes, { google: [], microsoft: [] },
+    'deletions are disabled, so no remote delete may happen');
+  assert.equal(state.deletionJournal['g-task'], undefined,
+    'no delete intent journal may be prepared');
+  assert.ok(state.pendingTaskDeletions['g-task'],
+    'the candidate is left for the disabled-deletion path to resolve');
 });

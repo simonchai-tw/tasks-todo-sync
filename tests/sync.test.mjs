@@ -1106,6 +1106,10 @@ test('setupWizardOverview returns bounded status snapshot', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(overview.preferences)), {
     calendarProjectionEnabled: true,
     calendarReminderEnabled: false,
+    calendarIntakeEnabled: true,
+    timeBadgeEnabled: false,
+    completedRetentionDays: 90,
+    completedRetentionMode: 'PURGE',
     alertEmail: ''
   });
 });
@@ -1120,6 +1124,10 @@ test('setupWizardSavePreferences writes only bounded companion preferences', () 
   assert.deepEqual(JSON.parse(JSON.stringify(saved)), {
     calendarProjectionEnabled: true,
     calendarReminderEnabled: false,
+    calendarIntakeEnabled: true,
+    timeBadgeEnabled: false,
+    completedRetentionDays: 90,
+    completedRetentionMode: 'PURGE',
     alertEmail: 'alerts@example.com'
   });
   assert.equal(scriptStore.values.SYNC_CALENDAR_PROJECTION, 'true');
@@ -1131,6 +1139,81 @@ test('setupWizardSavePreferences writes only bounded companion preferences', () 
   assert.equal(Object.hasOwn(scriptStore.values, 'ALERT_EMAIL'), false);
   assert.throws(() => context.setupWizardSavePreferences({ alertEmail: 'not-an-email' }), /valid email/);
   assert.throws(() => context.setupWizardSavePreferences({ unknown: true }), /Unsupported preference/);
+});
+
+test('setupWizardSavePreferences persists the intake, time badge, and retention knobs', () => {
+  const { context, scriptStore } = loadContext();
+  const saved = context.setupWizardSavePreferences({
+    calendarIntakeEnabled: false,
+    timeBadgeEnabled: true,
+    completedRetentionDays: 30,
+    completedRetentionMode: 'OFF'
+  });
+  assert.equal(saved.calendarIntakeEnabled, false);
+  assert.equal(saved.timeBadgeEnabled, true);
+  assert.equal(saved.completedRetentionDays, 30);
+  assert.equal(saved.completedRetentionMode, 'OFF');
+  assert.equal(scriptStore.values.SYNC_CALENDAR_INTAKE, 'false');
+  assert.equal(scriptStore.values.SYNC_TIME_BADGE, 'true');
+  assert.equal(scriptStore.values.SYNC_COMPLETED_RETENTION_DAYS, '30');
+  assert.equal(scriptStore.values.SYNC_COMPLETED_RETENTION_MODE, 'OFF');
+
+  // Omitting a knob leaves the stored value untouched.
+  context.setupWizardSavePreferences({ timeBadgeEnabled: false });
+  assert.equal(scriptStore.values.SYNC_COMPLETED_RETENTION_DAYS, '30');
+  assert.equal(scriptStore.values.SYNC_COMPLETED_RETENTION_MODE, 'OFF');
+});
+
+test('setupWizardSavePreferences fails closed on an invalid retention window', () => {
+  const { context, scriptStore } = loadContext();
+  // The engine floor is 14 days; the wizard must not be able to write below it.
+  assert.throws(
+    () => context.setupWizardSavePreferences({ completedRetentionDays: 13 }),
+    /at least 14/
+  );
+  assert.throws(
+    () => context.setupWizardSavePreferences({ completedRetentionDays: 3651 }),
+    /at most 3650/
+  );
+  assert.throws(
+    () => context.setupWizardSavePreferences({ completedRetentionDays: 30.5 }),
+    /whole number/
+  );
+  assert.throws(
+    () => context.setupWizardSavePreferences({ completedRetentionDays: 'ninety' }),
+    /whole number/
+  );
+  assert.throws(
+    () => context.setupWizardSavePreferences({ completedRetentionMode: 'COLD_STORE' }),
+    /must be PURGE or OFF/
+  );
+  assert.throws(
+    () => context.setupWizardSavePreferences({ calendarIntakeEnabled: 'yes' }),
+    /must be a boolean/
+  );
+  assert.throws(
+    () => context.setupWizardSavePreferences({ timeBadgeEnabled: 1 }),
+    /must be a boolean/
+  );
+  // None of the rejected calls may have written a property.
+  assert.equal(Object.hasOwn(scriptStore.values, 'SYNC_COMPLETED_RETENTION_DAYS'), false);
+  assert.equal(Object.hasOwn(scriptStore.values, 'SYNC_COMPLETED_RETENTION_MODE'), false);
+  assert.equal(Object.hasOwn(scriptStore.values, 'SYNC_CALENDAR_INTAKE'), false);
+  assert.equal(Object.hasOwn(scriptStore.values, 'SYNC_TIME_BADGE'), false);
+});
+
+test('setupWizardOverview clamps a stored retention window to the engine floor', () => {
+  const { context, scriptStore } = loadContext();
+  // A hand-edited property below the floor is reported clamped, so the UI never
+  // shows a number the engine would not honour.
+  scriptStore.values.SYNC_COMPLETED_RETENTION_DAYS = '1';
+  assert.equal(context.setupWizardOverview().preferences.completedRetentionDays, 14);
+
+  scriptStore.values.SYNC_COMPLETED_RETENTION_DAYS = 'not-a-number';
+  assert.equal(context.setupWizardOverview().preferences.completedRetentionDays, 90);
+
+  scriptStore.values.SYNC_COMPLETED_RETENTION_MODE = 'COLD_STORE';
+  assert.equal(context.setupWizardOverview().preferences.completedRetentionMode, 'OFF');
 });
 
 test('setupWizardFinalize and setupWizardRunFirstSync fail closed when Microsoft is unverified', () => {
@@ -9029,14 +9112,16 @@ test('managedGasSourceName maps pulled .js names onto canonical .gs names', () =
   // The exact file list observed live from the installed project.
   // task-create-recovery.gs joined on 2026-10-12 (finalize-wedge operator exit).
   // calendar-intake.gs (P2-D2) and subtask-move.gs (P2-D4) joined on 2026-11-17.
+  // retention.gs (v2.0 P4-lite) joined on 2026-12-06.
+  // provider-adapter.gs (v2.0 provider abstraction layer) joined on 2026-12-07.
   const pulled = ['auth.js','Code.js','calendar-intake.js','config.js','field-merge.js','globals.js','lifecycle.js',
-    'lists.js','operations.js','providers.js','relationship-discovery.js','resource-projection.js',
+    'lists.js','operations.js','providers.js','provider-adapter.js','relationship-discovery.js','resource-projection.js',
     'runtime.js','setup.js','state.js','subtask-classification.js','subtask-move.js','subtask-sync.js','sync.js','time-bridge.js',
-    'task-create-recovery.js'];
+    'task-create-recovery.js','retention.js','cadence.js'];
   for (const name of pulled) {
     assert.ok(isManagedGasSourceFile(name), `${name} must be recognized as managed`);
   }
-  // 21 pulled files map onto exactly the 21 managed sources: no leftovers.
+  // 24 pulled files map onto exactly the 24 managed sources: no leftovers.
   assert.equal(pulled.length, GAS_SOURCE_FILES.length);
   assert.deepEqual(
     [...pulled].map(managedGasSourceName).sort(),

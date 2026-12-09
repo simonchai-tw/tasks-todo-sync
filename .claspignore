@@ -7,6 +7,7 @@
 !state.gs
 !runtime.gs
 !providers.gs
+!provider-adapter.gs
 !relationship-discovery.gs
 !subtask-classification.gs
 !subtask-sync.gs
@@ -17,6 +18,8 @@
 !lists.gs
 !time-bridge.gs
 !calendar-intake.gs
+!retention.gs
+!cadence.gs
 !sync.gs
 !task-create-recovery.gs
 !operations.gs

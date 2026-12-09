@@ -9,8 +9,8 @@ import { runGasFilesInContext } from './gas-loader.mjs';
 // fail-closed: ambiguous or missing identity evidence holds instead of
 // guessing, and nothing is written more than once per decision.
 
-function load() {
-  const values = {};
+function load(initialProps = {}) {
+  const values = { ...initialProps };
   const props = {
     getProperty(k) { return values[k] || null; },
     setProperty(k, v) { values[k] = String(v); },
@@ -354,7 +354,10 @@ test('R7: model-C defense: a vanished series closes through the multi-round time
 });
 
 test('R8: with the knob off the sweep is a byte-identical no-op, the both-recurrence guard still intercepts, and the marker format is preserved', () => {
-  const c = load();
+  // Retention is pinned OFF so this test observes recurrence advancement alone:
+  // under PURGE the completed-import block (retention.gs) holds every unmapped
+  // completed task out of the create batch, which would mask the assertion below.
+  const c = load({ SYNC_COMPLETED_RETENTION_MODE: 'OFF' });
   const state = modelAState(c);
   const snap = modelASnap();
   const before = JSON.stringify(state);

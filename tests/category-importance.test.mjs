@@ -121,7 +121,6 @@ function stubWrites(c, msTask) {
     msPatches.push(payload);
     return Object.assign({}, msTask, payload); // simulate the post-PATCH readback
   };
-  c.createMsLinkedResourceNoRetry_ = () => { throw new Error('native linkedResources create must not run'); };
   return { gPatches, msPatches };
 }
 
@@ -142,18 +141,17 @@ const CONFIRM = 'I_CONFIRM_CATEGORY_IMPORTANCE_MS_WRITES';
 
 /* ------------------------------------------------------------------ */
 
-test('1. knob: default false, strict true/false, bounded invalid code; ordinaryEmptyFp_ gains two nulls', () => {
+test('1. knob retired: the safety flag is always on; only the confirmation gates writes', () => {
   const { c } = load();
-  assert.equal(c.getSafetyConfig_().enableCategoryImportance, false, 'opt-in OFF by default');
-  assert.equal(load({ SYNC_ENABLE_CATEGORY_IMPORTANCE: 'true' }).c.getSafetyConfig_().enableCategoryImportance, true);
-  assert.equal(load({ SYNC_ENABLE_CATEGORY_IMPORTANCE: ' false ' }).c.getSafetyConfig_().enableCategoryImportance, false);
+  assert.equal(c.getSafetyConfig_().enableCategoryImportance, true,
+    'the property knob is retired; the confirmation record is the only opt-in');
+  // A stale property from an older install must be inert, not an error and not a switch.
+  assert.equal(load({ SYNC_ENABLE_CATEGORY_IMPORTANCE: 'false' }).c.getSafetyConfig_().enableCategoryImportance, true);
+  assert.equal(load({ SYNC_ENABLE_CATEGORY_IMPORTANCE: 'yes' }).c.getSafetyConfig_().enableCategoryImportance, true);
   assert.equal(load({ SYNC_ENABLE_CATEGORY_IMPORTANCE: ' TRUE ' }).c.getSafetyConfig_().enableCategoryImportance, true);
-  const bad = load({ SYNC_ENABLE_CATEGORY_IMPORTANCE: 'yes' }).c;
-  assert.throws(() => bad.getSafetyConfig_(), /SYNC_CATEGORY_IMPORTANCE_FLAG_INVALID/);
-  let err;
-  try { bad.getSafetyConfig_(); } catch (e) { err = e; }
-  assert.equal(c.boundedSafetyConfigIssue_(err),
-    'SAFETY_CONFIGURATION_INVALID:SYNC_CATEGORY_IMPORTANCE_FLAG_INVALID');
+  // The retired error code must not classify as itself any more.
+  assert.equal(c.boundedSafetyConfigIssue_(new Error('SYNC_CATEGORY_IMPORTANCE_FLAG_INVALID: x')),
+    'SAFETY_CONFIGURATION_INVALID:UNCLASSIFIED');
   deep(c.ordinaryEmptyFp_(), {
     v: 1, title: null, notes: null, completed: null, due: null,
     importanceFp: null, categoriesFp: null
@@ -328,7 +326,9 @@ test('8. two-stage: unconfirmed zero writes; wrong confirmation rejected; stale/
 
   // (c) preview is bounded + privacy preserving (no title/notes text)
   const preview = c.previewCategoryImportance();
-  assert.equal(preview.enabled, true);
+  // The preview reports whether writes are currently CONFIRMED, not whether a
+  // property knob is on: before apply it must be false, after apply true.
+  assert.equal(preview.enabled, false);
   assert.equal(preview.taskCount, 1);
   assert.equal(preview.items[0].importance, 'high');
   deep(preview.items[0].categories, ['Work']);

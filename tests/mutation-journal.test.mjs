@@ -58,7 +58,7 @@ function mkSnap(msTitle, gNotes = '') {
     gTaskInventoryListIds: { 'g-list': true },
     msTaskInventoryListIds: { 'ms-list': true },
     inventoryComplete: true,
-    safety: { allowDeletions: true, allowTaskMoves: false, absenceProbe: false },
+    safety: { allowDeletions: true, allowTaskMoves: false },
     gTasksById: { 'g-task': { id: 'g-task', title: 'Same', notes: gNotes, status: 'needsAction', updated: '2026-08-14T00:00:00Z' } },
     msTasksById: {
       'ms-task': {

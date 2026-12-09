@@ -19,7 +19,7 @@ function ensureExplicitListMappings_(state, gLists, msLists, activeGListIds) {
         target = msLists.find(function(x) { return x.displayName === gList.title && !mappedMsIds[x.id]; }) || null;
       }
       if (!target) {
-      target = createMsList_(gList.title || '(Untitled list)');
+      target = providerCreateList_('microsoft', gList.title || '(Untitled list)');
         msLists.push(target);
         msById[target.id] = target;
       console.log('[List] Create Microsoft list: ' + listLabel_(gList.id, gList.title));
@@ -333,7 +333,7 @@ function ensureAutoListMappings_(state, gLists, allMsLists, gDefaultList, safety
   plan.createMicrosoft.forEach(function(google) {
     if (isGListFaulted_(state, google.id) || state.listMap[google.id]) return;
     assertAutoListCreateStillSafe_(state, 'microsoft', google, gLists, allMsLists, gDefaultList, safety);
-      const microsoft = createMsList_(google.title || '(Untitled list)');
+      const microsoft = providerCreateList_('microsoft', google.title || '(Untitled list)');
     if (!microsoft || !microsoft.id) throw new Error('AUTO_CREATE_MICROSOFT_LIST_FAILED: New Microsoft list ID was not returned.');
     allMsLists.push(microsoft);
     state.listMap[google.id] = microsoft.id;
@@ -347,7 +347,7 @@ function ensureAutoListMappings_(state, gLists, allMsLists, gDefaultList, safety
     });
     if (alreadyMapped) return;
     assertAutoListCreateStillSafe_(state, 'google', microsoft, gLists, allMsLists, gDefaultList, safety);
-      const google = createGList_(microsoft.displayName || '(Untitled list)');
+      const google = providerCreateList_('google', microsoft.displayName || '(Untitled list)');
     if (!google || !google.id) throw new Error('AUTO_CREATE_GOOGLE_LIST_FAILED: New Google list ID was not returned.');
     gLists.push(google);
     state.listMap[google.id] = microsoft.id;
@@ -368,14 +368,14 @@ function buildSnapshot_(state, startedAt) {
   const safety = getSafetyConfig_();
   requireSyncAllowlist_(safety);
   requireConfiguredListPairsApplied_(state, safety);
-  const allGLists = getGLists_();
+  const allGLists = providerGetLists_('google');
   const gLists = allowedGoogleLists_(allGLists, safety);
   const activeGListIds = {};
-  const msLists = getMsLists_();
+  const msLists = providerGetLists_('microsoft');
   let gDefaultList = null;
   if (isAutoDiscoveryMode_(safety)) {
     try {
-      gDefaultList = getGDefaultList_();
+      gDefaultList = providerGetDefaultList_('google');
     } catch (e) {
       throw new Error('AUTO_DEFAULT_LIST_LOOKUP_FAILED: Could not confirm the Google default list; automatic pairing stopped. ' + e.message);
     }
@@ -434,11 +434,58 @@ function buildSnapshot_(state, startedAt) {
   }
   let inventoryComplete = true;
 
+  // Dual-cadence.  A fast tick replaces both task-inventory loops
+  // with the delta channels; every other part of this function (list
+  // enumeration, lifecycle classification, pairing, faults) is unchanged.
+  const cadenceWatermarks = { googleUpdatedMin: {}, msDeltaLinks: {} };
+  const incrementalPairIds = {};
+  const cadenceRequested = typeof cadenceTickMode_ === 'function'
+    ? cadenceTickMode_(state, activeGListIds) : 'full';
+  let cadenceMode = cadenceRequested;
+  if (cadenceMode === 'fast') {
+    let applied = false;
+    try {
+      applied = applyIncrementalTaskInventory_(state, {
+        startedAt: startedAt,
+        gLists: gLists,
+        activeGListIds: activeGListIds,
+        containers: {
+          gTasksById: gTasksById,
+          msTasksById: msTasksById,
+          gListByTask: gListByTask,
+          msListByTask: msListByTask
+        },
+        incrementalPairIds: incrementalPairIds,
+        cadenceWatermarks: cadenceWatermarks
+      });
+    } catch (e) {
+      if (String((e && e.message) || '').indexOf(CADENCE_DELTA_TOKEN_EXPIRED) !== 0) throw e;
+      // G3: an expired or invalidated delta token transparently degrades this
+      // round to a full reconciliation tick, which reseeds a fresh deltaLink.
+      console.warn('[Cadence] Microsoft delta token rejected; falling back to a full reconciliation tick.');
+    }
+    if (!applied) cadenceMode = 'full';
+    if (cadenceMode === 'full') {
+      Object.keys(cadenceWatermarks.googleUpdatedMin).forEach(function(key) {
+        delete cadenceWatermarks.googleUpdatedMin[key];
+      });
+      Object.keys(cadenceWatermarks.msDeltaLinks).forEach(function(key) {
+        delete cadenceWatermarks.msDeltaLinks[key];
+      });
+      Object.keys(incrementalPairIds).forEach(function(key) { delete incrementalPairIds[key]; });
+      Object.keys(gTasksById).forEach(function(key) { delete gTasksById[key]; });
+      Object.keys(msTasksById).forEach(function(key) { delete msTasksById[key]; });
+      Object.keys(gListByTask).forEach(function(key) { delete gListByTask[key]; });
+      Object.keys(msListByTask).forEach(function(key) { delete msListByTask[key]; });
+    }
+  }
+
+  if (cadenceMode === 'full') {
   for (const gList of gLists) {
     if (isGListFaulted_(state, gList.id)) continue;
     if (!remainingTimeOk_(startedAt, 90000)) throw new Error('TIME_BUDGET_SNAPSHOT');
     try {
-      const tasks = getGTasks_(gList.id);
+      const tasks = providerGetTasks_('google', gList.id);
       gTaskInventoryListIds[gList.id] = true;
       tasks.forEach(function(task) {
         gTasksById[task.id] = task;
@@ -460,6 +507,7 @@ function buildSnapshot_(state, startedAt) {
       }
       throw e;
     }
+  }
   }
 
   const mappedMsIds = Array.from(new Set(Object.keys(state.listMap).map(function(gId) {
@@ -483,12 +531,13 @@ function buildSnapshot_(state, startedAt) {
     return null;
   }).filter(Boolean))));
 
+  if (cadenceMode === 'full') {
   for (const msListId of mappedMsIds) {
     if (!remainingTimeOk_(startedAt, 90000)) throw new Error('TIME_BUDGET_SNAPSHOT');
     try {
       const includeMoveExtension = !!unresolvedMoveTargets[msListId];
       const includeTaskCreateExtension = !!taskCreateExtensionTargets[msListId];
-      const tasks = getMsTasks_(msListId, { includeMoveExtension: includeMoveExtension, includeTaskCreateExtension: includeTaskCreateExtension });
+      const tasks = providerGetTasks_('microsoft', msListId, { includeMoveExtension: includeMoveExtension, includeTaskCreateExtension: includeTaskCreateExtension });
       msTaskInventoryListIds[msListId] = true;
       if (includeMoveExtension) moveExtensionInventoryListIds[msListId] = true;
       tasks.forEach(function(task) {
@@ -516,10 +565,27 @@ function buildSnapshot_(state, startedAt) {
       throw e;
     }
   }
+  }
 
   alertListFaultsIfAny_(state);
   if (Object.keys(state.listFaults.g).length || Object.keys(state.listFaults.ms).length) {
     inventoryComplete = false;
+  }
+  if (cadenceMode === 'fast') {
+    // G2: a partial inventory must never be mistaken for a complete one.  Both
+    // completeness flags go false so every absence-based gate stays shut.
+    inventoryComplete = false;
+    // A list fault observed above already forces the next round to full; this
+    // round keeps its fast reads but reports nothing as complete.
+  } else if (typeof seedFullRoundCadenceWatermarks_ === 'function') {
+    seedFullRoundCadenceWatermarks_(state, {
+      startedAt: startedAt,
+      gLists: gLists,
+      gTaskInventoryListIds: gTaskInventoryListIds,
+      msListIds: mappedMsIds,
+      msTaskInventoryListIds: msTaskInventoryListIds,
+      cadenceWatermarks: cadenceWatermarks
+    });
   }
   // WO-3b: list-inventory completeness is computed, not asserted.  The list
   // enumeration is exhaustive or throws (PAGINATION_*), so the residual risk
@@ -528,6 +594,7 @@ function buildSnapshot_(state, startedAt) {
   // and an empty Microsoft enumeration is equally suspect because an account
   // always owns at least one list.
   const listInventoryComplete =
+    cadenceMode === 'full' &&
     (!gDefaultList || allGLists.some(function(list) { return list.id === gDefaultList.id; })) &&
     msLists.length > 0;
   return {
@@ -543,6 +610,9 @@ function buildSnapshot_(state, startedAt) {
     activeGListIds: activeGListIds,
     inventoryComplete: inventoryComplete,
     listInventoryComplete: listInventoryComplete,
+    cadenceMode: cadenceMode,
+    incrementalPairIds: incrementalPairIds,
+    cadenceWatermarks: cadenceWatermarks,
     allGLists: allGLists,
     googleDefaultList: gDefaultList,
     listLifecycle: listLifecycle,

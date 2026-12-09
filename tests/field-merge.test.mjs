@@ -76,7 +76,6 @@ function stubWrites(c) {
       lastModifiedDateTime: '2026-08-15T00:00:00Z'
     };
   };
-  c.createMsLinkedResourceNoRetry_ = () => { throw new Error('native linkedResources create must not run'); };
   return { gPatches, msPatches };
 }
 

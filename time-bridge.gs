@@ -433,11 +433,11 @@ function timeBridgeSpliceRenderer_(state, snap, syncTimeZone, nowMs) {
     if (!parsed.markerValid || !parsed.exactMarkerLine) return;
     if (!timeBridgeRetryDue_(rec, 'splice', nowMs)) return;
     try {
-      var fresh = getGTask_(rec.gListId, gId);
+      var fresh = providerGetTask_('google', rec.gListId, gId);
       var notes = fresh && fresh.notes != null ? String(fresh.notes) : '';
       if (notes.indexOf(parsed.exactMarkerLine) >= 0) {
         var finalNotes = timeBridgeSpliceNotesMarker_(notes, parsed.exactMarkerLine);
-        updateGTask_(rec.gListId, gId, { notes: finalNotes });
+        providerUpdateTask_('google', rec.gListId, gId, { notes: finalNotes });
         // Code.gs:1069-1071 reuses this snapshot for reconcileMapped_ in the
         // same round.  Mirror the provider write here: otherwise the merge
         // projects the ticket we just consumed, its [TTS-REC] header is no
@@ -620,11 +620,11 @@ function timeBridgeMsRenderer_(state, snap, syncTimeZone, nowMs, authoredTimeZon
       if (!reminderOk) {
         var reminderPayload = { isReminderOn: target.isReminderOn };
         reminderPayload.reminderDateTime = target.isReminderOn ? target.reminderDateTime : null;
-        updateMsTask_(rec.msListId, rec.msId, reminderPayload);
+        providerUpdateTask_('microsoft', rec.msListId, rec.msId, reminderPayload);
         patched += 1;
       }
       if (!dueOk) {
-        updateMsTask_(rec.msListId, rec.msId, { dueDateTime: { dateTime: rec.td.date + 'T00:00:00', timeZone: target.timeZone } });
+        providerUpdateTask_('microsoft', rec.msListId, rec.msId, { dueDateTime: { dateTime: rec.td.date + 'T00:00:00', timeZone: target.timeZone } });
       }
       timeBridgeRetryRecordSuccess_(rec, 'ms');
       // Every successful render re-arms the echo at the instant we just wrote
@@ -1037,9 +1037,9 @@ function timeBridgeRenderNotesBadge_(state, snap, safety) {
     // the snapshot and state stay untouched, so the pair is retried next round
     // against the previous badge value.
     try {
-      if (gChanged) updateGTask_(rec.gListId, gId, { notes: gComposed });
+      if (gChanged) providerUpdateTask_('google', rec.gListId, gId, { notes: gComposed });
       if (msChanged) {
-        updateMsTask_(rec.msListId, rec.msId, {
+        providerUpdateTask_('microsoft', rec.msListId, rec.msId, {
           body: { contentType: msIsHtml ? 'html' : 'text', content: msContent }
         });
       }

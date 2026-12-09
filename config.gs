@@ -30,19 +30,13 @@ function getSafetyConfig_() {
   // Subtask support is a core engine capability: the user-facing knob was
   // removed and the capability is hardwired on (see the safety object below).
   // A stale SYNC_ENABLE_SUBTASKS property from an older install is inert.
-  const enableNativeLinkedRaw = String(p.getProperty('SYNC_ENABLE_NATIVE_LINKED_RESOURCES') || '').trim().toLowerCase();
-  if (enableNativeLinkedRaw && enableNativeLinkedRaw !== 'true' && enableNativeLinkedRaw !== 'false') {
-    throw new Error('SYNC_NATIVE_LINKED_RESOURCES_FLAG_INVALID: SYNC_ENABLE_NATIVE_LINKED_RESOURCES must be true or false.');
-  }
-  const enableNativeLinkedResources = enableNativeLinkedRaw === 'true';
-  const enableAbsenceTerminalRaw = String(
-    p.getProperty('SYNC_ENABLE_ABSENCE_TERMINAL') || ''
-  ).trim().toLowerCase();
-  if (enableAbsenceTerminalRaw && enableAbsenceTerminalRaw !== 'true' &&
-      enableAbsenceTerminalRaw !== 'false') {
-    throw new Error('SYNC_ABSENCE_TERMINAL_FLAG_INVALID: SYNC_ENABLE_ABSENCE_TERMINAL must be true or false.');
-  }
-  const enableAbsenceTerminal = enableAbsenceTerminalRaw === 'true';
+  // Native Microsoft linkedResources creation is not a capability: the engine
+  // projects resources read-only through the managed body block and never
+  // creates native linkedResources.  A stale
+  // SYNC_ENABLE_NATIVE_LINKED_RESOURCES property from an older install is inert.
+  // Absence-terminal resolution is part of the deletion contract: the knob was
+  // retired and broken-chain recovery now always runs.  A stale
+  // SYNC_ENABLE_ABSENCE_TERMINAL property from an older install is inert.
   // Time Bridge is a core engine capability: the user-facing knob was removed
   // and the capability is hardwired on (see the safety object below).
 
@@ -70,19 +64,10 @@ function getSafetyConfig_() {
   }
   const enableTimeBadge = timeBadgeRaw === '' ? DEFAULT_SYNC_TIME_BADGE : timeBadgeRaw === 'true';
 
-  // Category/importance mapping is opt-in.  Parsing is identical
-  // to the reminder/time-badge knobs so an invalid value fails closed with a
-  // bounded error code instead of silently enabling Microsoft field rewrites.
-  const enableCategoryImportanceRaw = String(
-    p.getProperty('SYNC_ENABLE_CATEGORY_IMPORTANCE') || ''
-  ).trim().toLowerCase();
-  if (enableCategoryImportanceRaw && enableCategoryImportanceRaw !== 'true' &&
-      enableCategoryImportanceRaw !== 'false') {
-    throw new Error('SYNC_CATEGORY_IMPORTANCE_FLAG_INVALID: SYNC_ENABLE_CATEGORY_IMPORTANCE must be true or false.');
-  }
-  const enableCategoryImportance = enableCategoryImportanceRaw === ''
-    ? DEFAULT_SYNC_ENABLE_CATEGORY_IMPORTANCE : enableCategoryImportanceRaw === 'true';
-
+  // Category/importance mapping is gated by the durable operator confirmation
+  // record alone (see categoryImportanceWritesConfirmed_): preview -> explicit
+  // acknowledgement -> writes.  A stale SYNC_ENABLE_CATEGORY_IMPORTANCE
+  // property from an older install is inert.
   const discoveryMode = String(
     p.getProperty('SYNC_LIST_DISCOVERY_MODE') || DEFAULT_LIST_DISCOVERY_MODE
   ).trim().toLowerCase();
@@ -123,13 +108,11 @@ function getSafetyConfig_() {
     // no property value can disable them.  Tests isolate subsystems by passing
     // explicit safety objects or sweep options, never by setting a property.
     enableSubtasks: true,
-    enableNativeLinkedResources: enableNativeLinkedResources,
-    absenceProbe: enableAbsenceTerminal,
     enableTimeBridge: true,
     enableCalendarProjection: enableCalendarProjection,
     enableCalendarProjectionReminder: enableCalendarProjectionReminder,
     enableTimeBadge: enableTimeBadge,
-    enableCategoryImportance: enableCategoryImportance,
+    enableCategoryImportance: true,
     listDiscoveryMode: discoveryMode,
     excludedListNames: Array.from(new Set(excludedNames))
   };
@@ -137,7 +120,7 @@ function getSafetyConfig_() {
 
 function boundedSafetyConfigIssue_(error) {
   const code = String(error && error.message || error || '').match(
-    /\b(SYNC_DISCOVERY_MODE_INVALID|SYNC_SAFETY_CONFIG_INVALID|SYNC_NATIVE_LINKED_RESOURCES_FLAG_INVALID|SYNC_ABSENCE_TERMINAL_FLAG_INVALID|SYNC_CALENDAR_PROJECTION_FLAG_INVALID|SYNC_CALENDAR_PROJECTION_REMINDER_FLAG_INVALID|SYNC_TIME_BADGE_FLAG_INVALID|SYNC_CATEGORY_IMPORTANCE_FLAG_INVALID)\b/
+    /\b(SYNC_DISCOVERY_MODE_INVALID|SYNC_SAFETY_CONFIG_INVALID|SYNC_CALENDAR_PROJECTION_FLAG_INVALID|SYNC_CALENDAR_PROJECTION_REMINDER_FLAG_INVALID|SYNC_TIME_BADGE_FLAG_INVALID)\b/
   );
   return 'SAFETY_CONFIGURATION_INVALID:' + (code ? code[1] : 'UNCLASSIFIED');
 }

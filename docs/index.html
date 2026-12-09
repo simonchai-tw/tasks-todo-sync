@@ -1846,7 +1846,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
       <div class="badges">
         <span class="badge"><i class="badge-dot"></i><span data-i18n="badge_selfhosted">Self-Hosted</span></span>
         <span class="badge mit"><i class="badge-dot"></i>MIT License</span>
-        <span class="badge ver"><i class="badge-dot"></i>v1.5.0</span>
+        <span class="badge ver"><i class="badge-dot"></i>v2.0.0</span>
       </div>
 
       <h1 class="hero-title">
@@ -2156,7 +2156,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
 
     <div class="stat-strip">
       <div class="stat-card reveal">
-        <div class="stat-num" data-count="733">733</div>
+        <div class="stat-num" data-count="802">802</div>
         <div class="stat-label" data-i18n="stat_1">Automated tests covering sync engine</div>
       </div>
       <div class="stat-card reveal">
@@ -2194,6 +2194,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
       <span class="eyebrow" data-i18n="eyebrow_install">Get Started</span>
       <h2 class="sec-title" data-i18n="install_title">Get synced tonight <span class="grad-text">in under 5 minutes</span></h2>
       <p class="lead-text" data-i18n="install_lead">Deploy in minutes: one command creates your private Google project, then the guided web wizard finishes setup in your browser.</p>
+      <p class="lead-text" data-i18n="install_accounts"><b>Personal or work/school Microsoft account?</b> The path below is for <b>personal</b> Microsoft accounts. <b>Work or school (organizational) accounts</b> must use the self-managed Azure/Entra route in the <a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md" target="_blank" rel="noopener"><b>deployment guide</b></a>: you register your own Client ID, Client Secret, and redirect URI, and setup takes longer than this five-minute path.</p>
     </div>
 
     <!-- UNIFIED SETUP SHOWCASE -->
@@ -2292,6 +2293,10 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
         <div class="know-item">
           <span class="know-num">5</span>
           <div class="know-content" data-i18n="know_marker"><b>Time of day.</b> Google Tasks stores dates only. Put <b>[TTS-TIME:15:30]</b> on the first line of a note and the engine records that time, sets the Microsoft due time and reminder, then splices the marker out.</div>
+        </div>
+        <div class="know-item">
+          <span class="know-num">6</span>
+          <div class="know-content" data-i18n="know_oauth"><b>Why Google asks for Calendar access.</b> The consent screen lists the Calendar scope even when calendar projection is switched off: an Apps Script project's <b>appsscript.json</b> manifest is static and cannot request scopes conditionally. The engine only reads and writes the single dedicated <b>Tasks-ToDo-Sync</b> calendar it creates itself.</div>
         </div>
       </div>
       <div class="know-footer">
@@ -2405,11 +2410,11 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
       </div>
 
       <div class="roadmap-card reveal">
-        <h3 data-i18n="road_h3">🗺 Roadmap</h3>
+        <h3 data-i18n="road_h3">🗺 Roadmap — v2.1.0 (2027 H1)</h3>
         <ul>
-          <li><b data-i18n="road1_b">Frictionless setup for everyone</b> — <span data-i18n="road1_d">a streamlined onboarding path that removes terminal prerequisites, making private self-hosting effortless for everyday users.</span></li>
-          <li><b data-i18n="road2_b">Scalable &amp; resilient self-healing</b> — <span data-i18n="road2_d">richer diagnostic tools and incremental delta processing beyond lightweight serverless runtimes.</span></li>
-          <li><b data-i18n="road3_b">Cross-cloud attachment vault</b> — <span data-i18n="road3_d">save Microsoft To Do attachments to Google Drive and link them directly in Google Tasks.</span></li>
+          <li><b data-i18n="road1_b">Open-standard CalDAV (VTODO) provider</b> — <span data-i18n="road1_d">the Microsoft To Do leg is replaced by a CalDAV provider built on the v2.0.0 provider layer, connecting Google Tasks with Nextcloud, Radicale/Baïkal, Apple Reminders, and Tasks.org.</span></li>
+          <li><b data-i18n="road2_b">Drive cold storage &amp; attachment vault</b> — <span data-i18n="road2_d">an optional Google Drive archive for long-completed tasks, re-hydrated if a task is reopened, plus Drive-backed links for Microsoft To Do attachments.</span></li>
+          <li><b data-i18n="road3_b">Native macOS installer</b> — <span data-i18n="road3_d">the zero-prerequisite standalone installer already shipped for Windows comes to macOS.</span></li>
         </ul>
       </div>
     </div>
@@ -3022,6 +3027,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'eyebrow_install': '快速開始',
     'install_title': '數分鐘內，<span class="grad-text">今晚立即搞定同步</span>',
     'install_lead': '啟動安裝工具後，瀏覽器將自動開啟個人私有設定精靈，只需依序完成以下 3 步：',
+    'install_accounts': '<b>個人還是公司／學校 Microsoft 帳號？</b>以下路徑適用<b>個人</b> Microsoft 帳號。<b>公司或學校（組織）帳號</b>必須改走<a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md" target="_blank" rel="noopener"><b>部署指南</b></a>中的自助 Azure/Entra 路線：需自行註冊 Client ID、Client Secret 與 redirect URI，設定時間比這條五分鐘路徑長。',
     'eyebrow_know': '開始連接前',
     'know_title': '開始連接前，先了解這幾件事',
     'know_account': '<b>Microsoft 帳號類型。</b>精靈流程適用<b>個人</b> Microsoft 帳號。公司或學校（組織）帳號需改走部署指南中的自助 Azure/Entra 路線——設定時間比這條五分鐘路徑長。',
@@ -3029,6 +3035,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'know_capacity': '<b>建議規模。</b>約 <b>300 組同步任務</b>是保守建議值；600 組是實測壓力邊界，不是支援承諾。每 10 分鐘執行一輪，每輪都必須在 Apps Script 執行時間預算內完成。',
     'know_calendar': '<b>日曆投影預設開啟。</b>帶時間的任務會以 30 分鐘靜音事件呈現；彈出提醒預設關閉，需要時再自行開啟。',
     'know_marker': '<b>時間成分。</b>Google Tasks 只儲存日期。在備註第一行加上 <b>[TTS-TIME:15:30]</b>，引擎會記錄該時間、寫入 Microsoft 到期時間與提醒，然後把標記從備註中移除。',
+    'know_oauth': '<b>為什麼 Google 會要求日曆權限。</b>即使關閉日曆投影，同意畫面仍會列出日曆權限：Apps Script 專案的 <b>appsscript.json</b> 資訊清單是靜態的，無法依條件請求權限。引擎只會讀寫它自己建立的那個 <b>Tasks-ToDo-Sync</b> 專用日曆。',
     'know_more': '完整的限制、權限範圍表與操作建議，都寫在 <b>部署指南</b>裡——安裝前值得先讀一遍。',
     'wiz_s1_h': '授權 Google Tasks',
     'wiz_s1_p': '確認私有執行權限與安全設定（若遇未驗證提示請選允許），絕無第三方中繼。',
@@ -3057,13 +3064,13 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'doc3_d': '測試邊界、容量極限與已知限制',
     'doc4_t': 'GitHub Issue 回饋',
     'doc4_d': '提問交流、功能建議與社群支援',
-    'road_h3': '🗺 未來藍圖 (Roadmap)',
-    'road1_b': '零終端機大眾安裝普及化',
-    'road1_d': '探索徹底免除終端機與 Node.js 依賴的網頁安裝路徑，讓非技術用戶也能無痛自託管。',
-    'road2_b': '彈性擴展與狀態自癒架構',
-    'road2_d': '提供更豐富的診斷工具與增量 Delta 處理，突破輕量無伺服器運行環境限制。',
-    'road3_b': '跨雲端檔案保險庫',
-    'road3_d': '將微軟 To Do 附件照片與文件轉存至 Google Drive，並在 Google Tasks 內直接連結存取。',
+    'road_h3': '🗺 未來藍圖 (Roadmap) — v2.1.0（2027 上半年）',
+    'road1_b': '開放標準 CalDAV（VTODO）供應端',
+    'road1_d': '以 v2.0.0 的供應端抽象層為基礎，把 Microsoft To Do 那一端換成 CalDAV，連接 Google Tasks 與 Nextcloud、Radicale/Baïkal、Apple 提醒事項、Android 的 Tasks.org。',
+    'road2_b': 'Google Drive 冷儲存與跨雲端附件保險庫',
+    'road2_d': '選用的 Drive 封存空間存放長期完成的任務（重新開啟時自動還原），並把 Microsoft To Do 附件以 Drive 連結提供。',
+    'road3_b': 'macOS 原生安裝檔',
+    'road3_d': '把 Windows 已經提供的免先備條件獨立安裝體驗帶到 macOS。',
     'btn_star': '在 GitHub 上給個 Star ⭐'
   };
 
@@ -3166,6 +3173,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'eyebrow_install': 'Get Started',
     'install_title': 'Get synced tonight <span class="grad-text">in under 5 minutes</span>',
     'install_lead': 'After launching the tool, your private setup wizard opens automatically in your browser:',
+    'install_accounts': '<b>Personal or work/school Microsoft account?</b> The path below is for <b>personal</b> Microsoft accounts. <b>Work or school (organizational) accounts</b> must use the self-managed Azure/Entra route in the <a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md" target="_blank" rel="noopener"><b>deployment guide</b></a>: you register your own Client ID, Client Secret, and redirect URI, and setup takes longer than this five-minute path.',
     'eyebrow_know': 'Before You Connect',
     'know_title': 'Good to know before you connect',
     'know_account': '<b>Microsoft account type.</b> The guided flow works with a <b>personal</b> Microsoft account. Work or school (organizational) accounts take the self-managed Azure/Entra route in the deployment guide — a longer setup than this five-minute path.',
@@ -3173,6 +3181,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'know_capacity': '<b>Operating envelope.</b> About <b>300 synced task pairs</b> is the conservative recommendation; 600 pairs is an observed stress boundary, not a support promise. Rounds run every 10 minutes inside the Apps Script execution budget.',
     'know_calendar': '<b>Calendar projection is on by default.</b> Timed tasks appear as silent 30-minute events; the popup reminder stays off until you switch it on.',
     'know_marker': '<b>Time of day.</b> Google Tasks stores dates only. Put <b>[TTS-TIME:15:30]</b> on the first line of a note and the engine records that time, sets the Microsoft due time and reminder, then splices the marker out.',
+    'know_oauth': '<b>Why Google asks for Calendar access.</b> The consent screen lists the Calendar scope even when calendar projection is switched off: an Apps Script project <b>appsscript.json</b> manifest is static and cannot request scopes conditionally. The engine only reads and writes the single dedicated <b>Tasks-ToDo-Sync</b> calendar it creates itself.',
     'know_more': 'The full limitations, scope table, and operating advice live in the <b>deployment guide</b> — worth a read before you install.',
     'wiz_s1_h': 'Authorize Google Tasks',
     'wiz_s1_p': 'Confirms private runtime permissions (allow unverified app prompt) — zero relay.',
@@ -3201,13 +3210,13 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'doc3_d': 'Test boundaries, capacity limits, and known limitations',
     'doc4_t': 'GitHub Issues',
     'doc4_d': 'Questions, feature ideas, and support',
-    'road_h3': '🗺 Roadmap',
-    'road1_b': 'Frictionless setup for everyone',
-    'road1_d': 'a streamlined onboarding path that removes terminal prerequisites, making private self-hosting effortless for everyday users.',
-    'road2_b': 'Scalable & resilient architecture',
-    'road2_d': 'richer diagnostic tools and incremental delta processing beyond lightweight serverless runtimes.',
-    'road3_b': 'Cross-cloud attachment vault',
-    'road3_d': 'save Microsoft To Do attachments to Google Drive and link them directly in Google Tasks.',
+    'road_h3': '🗺 Roadmap — v2.1.0 (2027 H1)',
+    'road1_b': 'Open-standard CalDAV (VTODO) provider',
+    'road1_d': 'the Microsoft To Do leg is replaced by a CalDAV provider built on the v2.0.0 provider layer, connecting Google Tasks with Nextcloud, Radicale/Baïkal, Apple Reminders, and Tasks.org.',
+    'road2_b': 'Drive cold storage & attachment vault',
+    'road2_d': 'an optional Google Drive archive for long-completed tasks, re-hydrated if a task is reopened, plus Drive-backed links for Microsoft To Do attachments.',
+    'road3_b': 'Native macOS installer',
+    'road3_d': 'the zero-prerequisite standalone installer already shipped for Windows comes to macOS.',
     'btn_star': 'Star on GitHub ⭐'
   };
 

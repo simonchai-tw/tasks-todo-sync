@@ -393,7 +393,7 @@ function calendarIntakeAdopt_(state, snap, rec, gId, gTask, wall, dateChanged, r
   var previousTd = rec.td;
   try {
     if (dateChanged) {
-      var fresh = getGTask_(rec.gListId, gId);
+      var fresh = providerGetTask_('google', rec.gListId, gId);
       var freshDue = googleDueDateOnly_(fresh && fresh.due);
       var previousDate = rec.td.date;
       if (freshDue !== previousDate) {
@@ -403,7 +403,7 @@ function calendarIntakeAdopt_(state, snap, rec, gId, gTask, wall, dateChanged, r
         return false;
       }
       if (freshDue !== wall.date) {
-        updateGTask_(rec.gListId, gId, { due: wall.date + 'T00:00:00.000Z' });
+        providerUpdateTask_('google', rec.gListId, gId, { due: wall.date + 'T00:00:00.000Z' });
         result.dueAdvanced += 1;
         var snapTask = snap && snap.gTasksById ? snap.gTasksById[gId] : null;
         if (snapTask) snapTask.due = wall.date + 'T00:00:00.000Z';

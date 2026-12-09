@@ -120,7 +120,7 @@ function subtaskMoveScanCorrelatedTask_(listId, gChildId) {
   var expected = subtaskMoveCorrelationId_(gChildId);
   var tasks;
   try {
-    tasks = getMsTasks_(listId, { includeTaskCreateExtension: true }) || [];
+    tasks = providerGetTasks_('microsoft', listId, { includeTaskCreateExtension: true }) || [];
   } catch (error) {
     return { ok: false };
   }
@@ -157,7 +157,7 @@ function subtaskMoveCreateTopLevelTask_(state, snap, row, oldRec, options, resul
       correlationId: subtaskMoveCorrelationId_(row.gChildId)
     }];
     try {
-      created = createMsTask_(oldRec.msListId, payload);
+      created = providerCreateTask_('microsoft', oldRec.msListId, payload);
     } catch (error) {
       return subtaskMoveParkUncertain_(state, row, options, result);
     }

@@ -219,7 +219,7 @@ function listGoogleTaskLists() {
   const safety = getSafetyConfig_();
   const configured = {};
   safety.googleListIds.forEach(function(id) { configured[id] = true; });
-  const lists = getGLists_().map(function(list) {
+  const lists = providerGetLists_('google').map(function(list) {
     return {
       id: list.id,
       title: list.title || '(Untitled list)',
@@ -244,7 +244,7 @@ function listGoogleTaskLists() {
 function listMicrosoftTaskLists() {
   initializeExecutionBudget_();
   const safety = getSafetyConfig_();
-  const lists = getMsLists_().map(function(list) {
+  const lists = providerGetLists_('microsoft').map(function(list) {
     return {
       id: list.id,
       title: list.displayName || '(Untitled list)',
@@ -278,7 +278,7 @@ function validateConfiguredListPairs() {
     if (loaded.corrupt) {
       throw new Error('STATE_CORRUPT: State exists but cannot be read; applying list pairs is blocked.');
     }
-    const details = validateConfiguredListPairInventory_(config.pairs, getGLists_(), getMsLists_());
+    const details = validateConfiguredListPairInventory_(config.pairs, providerGetLists_('google'), providerGetLists_('microsoft'));
     const statuses = validateConfiguredListPairState_(config.pairs, loaded.state);
     const statusByGoogle = {};
     statuses.forEach(function(item) { statusByGoogle[item.googleListId] = item.status; });
@@ -307,7 +307,7 @@ function applyConfiguredListPairs() {
     const config = getConfiguredListPairs_(safety, true);
     const state = loadStateForSync_();
     assertNoAnyDeletionJournals_(state, 'SYNC_PAIR_APPLY');
-    const details = validateConfiguredListPairInventory_(config.pairs, getGLists_(), getMsLists_());
+    const details = validateConfiguredListPairInventory_(config.pairs, providerGetLists_('google'), providerGetLists_('microsoft'));
     validateConfiguredListPairState_(config.pairs, state);
 
     let applied = 0;
@@ -349,7 +349,7 @@ function adoptExistingListMappingsAsConfiguredPairs() {
       throw new Error('STATE_CORRUPT: State exists but cannot be read; adopting existing mappings is blocked.');
     }
     const pairs = buildConfiguredPairsFromExistingMappings_(loaded.state, safety);
-    const details = validateConfiguredListPairInventory_(pairs, getGLists_(), getMsLists_());
+    const details = validateConfiguredListPairInventory_(pairs, providerGetLists_('google'), providerGetLists_('microsoft'));
     const statuses = validateConfiguredListPairState_(pairs, loaded.state);
     const statusByGoogle = {};
     statuses.forEach(function(item) { statusByGoogle[item.googleListId] = item.status; });
@@ -682,9 +682,40 @@ function setupWizardOverview() {
         'SYNC_CALENDAR_PROJECTION_REMINDER',
         DEFAULT_SYNC_CALENDAR_PROJECTION_REMINDER
       ),
+      calendarIntakeEnabled: scriptBooleanProperty_(
+        properties,
+        'SYNC_CALENDAR_INTAKE',
+        DEFAULT_SYNC_CALENDAR_INTAKE
+      ),
+      timeBadgeEnabled: scriptBooleanProperty_(
+        properties,
+        'SYNC_TIME_BADGE',
+        DEFAULT_SYNC_TIME_BADGE
+      ),
+      completedRetentionDays: wizardRetentionDays_(properties),
+      completedRetentionMode: wizardRetentionMode_(properties),
       alertEmail: String(properties.getProperty('ALERT_EMAIL') || '').trim()
     }
   };
+}
+
+// The retention knob is validated by retention.gs (bounded 14..N, default 90).
+// The wizard reports the effective value so the UI never shows a number the
+// engine would silently clamp.
+function wizardRetentionDays_(properties) {
+  const raw = String(properties.getProperty('SYNC_COMPLETED_RETENTION_DAYS') || '').trim();
+  if (!raw) return DEFAULT_COMPLETED_RETENTION_DAYS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return DEFAULT_COMPLETED_RETENTION_DAYS;
+  const rounded = Math.floor(parsed);
+  return rounded < MIN_COMPLETED_RETENTION_DAYS ? MIN_COMPLETED_RETENTION_DAYS : rounded;
+}
+
+function wizardRetentionMode_(properties) {
+  const raw = String(properties.getProperty('SYNC_COMPLETED_RETENTION_MODE') || '')
+    .trim().toUpperCase();
+  if (!raw) return DEFAULT_COMPLETED_RETENTION_MODE;
+  return raw === COMPLETED_RETENTION_MODE_PURGE ? COMPLETED_RETENTION_MODE_PURGE : 'OFF';
 }
 
 function setupWizardSavePreferences(input) {
@@ -696,6 +727,10 @@ function setupWizardSavePreferences(input) {
   const allowedKeys = [
     'calendarProjectionEnabled',
     'calendarReminderEnabled',
+    'calendarIntakeEnabled',
+    'timeBadgeEnabled',
+    'completedRetentionDays',
+    'completedRetentionMode',
     'alertEmail'
   ];
   Object.keys(input).forEach(function(key) {
@@ -718,6 +753,44 @@ function setupWizardSavePreferences(input) {
       'SYNC_CALENDAR_PROJECTION_REMINDER',
       String(input.calendarReminderEnabled)
     );
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'calendarIntakeEnabled')) {
+    if (typeof input.calendarIntakeEnabled !== 'boolean') {
+      throw new Error('calendarIntakeEnabled must be a boolean.');
+    }
+    properties.setProperty('SYNC_CALENDAR_INTAKE', String(input.calendarIntakeEnabled));
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'timeBadgeEnabled')) {
+    if (typeof input.timeBadgeEnabled !== 'boolean') {
+      throw new Error('timeBadgeEnabled must be a boolean.');
+    }
+    properties.setProperty('SYNC_TIME_BADGE', String(input.timeBadgeEnabled));
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'completedRetentionDays')) {
+    const days = Number(input.completedRetentionDays);
+    if (!Number.isFinite(days) || Math.floor(days) !== days) {
+      throw new Error('completedRetentionDays must be a whole number.');
+    }
+    if (days < MIN_COMPLETED_RETENTION_DAYS) {
+      throw new Error(
+        'completedRetentionDays must be at least ' + MIN_COMPLETED_RETENTION_DAYS + '.'
+      );
+    }
+    if (days > WIZARD_RETENTION_DAYS_MAX_) {
+      throw new Error(
+        'completedRetentionDays must be at most ' + WIZARD_RETENTION_DAYS_MAX_ + '.'
+      );
+    }
+    properties.setProperty('SYNC_COMPLETED_RETENTION_DAYS', String(days));
+  }
+  if (Object.prototype.hasOwnProperty.call(input, 'completedRetentionMode')) {
+    const mode = String(input.completedRetentionMode || '').trim().toUpperCase();
+    if (mode !== COMPLETED_RETENTION_MODE_PURGE && mode !== 'OFF') {
+      throw new Error(
+        'completedRetentionMode must be ' + COMPLETED_RETENTION_MODE_PURGE + ' or OFF.'
+      );
+    }
+    properties.setProperty('SYNC_COMPLETED_RETENTION_MODE', mode);
   }
   if (Object.prototype.hasOwnProperty.call(input, 'alertEmail')) {
     const alertEmail = String(input.alertEmail || '').trim().slice(0, 254);
@@ -1032,7 +1105,9 @@ function syncAll() {
       // only now are state + safety both proven available.  A
       // missing/invalid confirmation, or opt-in OFF, leaves the gate inert, so
       // the first round after enabling can never write importance/categories.
-      ciRound.enabled = safetyAtStart.enableCategoryImportance;
+      // The durable confirmation record is the only opt-in: without it the
+      // first round after any change can never write importance/categories.
+      ciRound.enabled = true;
       ciRound.confirmed = categoryImportanceWritesConfirmed_();
       ciRound.state = state;
       ciRound.safety = safetyAtStart;
@@ -1051,6 +1126,14 @@ function syncAll() {
       cleanupTombstones_(state);
       cleanupListTombstones_(state);
       snap = buildSnapshot_(state, startedAt);
+      // Retention sweep.  Runs here because it needs the completed
+      // inventory on BOTH sides and must finish before rotationRebind_ and the
+      // create batch: an evicted pair's ids must not be re-bound, and its
+      // retiredPairs evidence must exist before candidates are computed.
+      // State-only; it never mutates a provider and never deletes a remote task.
+      if (typeof runCompletedRetentionSweep_ === 'function') {
+        runCompletedRetentionSweep_(state, snap, roundId, startedAt, null);
+      }
       // Rotation rebind MUST run before the create batch below: the candidate
       // scan only checks state.g2m[freshId] and never the [TTS-REC] marker, so
       // an un-rebound rotated id would be created as a duplicate Microsoft
@@ -1088,7 +1171,10 @@ function syncAll() {
           // Cold-start bootstrap gate (2026-10-03 double-task incident):
           // adoption runs first; remaining one-sided creates are held
           // (fail-closed) until setupWizardConfirmBootstrap() releases them.
-          const bootstrapGate = bootstrapCreationGate_(state, snap);
+          // A fast incremental tick must never resolve the gate: an empty delta
+          // would read as "both sides empty" and close bootstrap prematurely.
+          const bootstrapGate = snap.cadenceMode === 'fast'
+            ? { blocked: true } : bootstrapCreationGate_(state, snap);
           if (bootstrapGate.blocked) break;
           if (!remainingTimeOk_(startedAt, TASK_CREATE_BATCH_START_RESERVE_MS) || !taskCreateBatchCandidates_(state, snap).length) break;
           createUnmapped_(state, snap, startedAt);
@@ -1146,6 +1232,13 @@ function syncAll() {
       state.health.consecutiveFailures = 0;
       state.health.lastSuccessfulRoundId = roundId;
       state.health.roundFenceProjectionId = null;
+      // Dual-cadence.  The watermarks are committed here, not in
+      // buildSnapshot_, so an aborted round leaves the previous watermarks in
+      // place and the next fast tick re-reads what this round never applied.
+      if (typeof commitCadenceWatermarks_ === 'function') {
+        commitCadenceWatermarks_(state, snap);
+        advanceCadenceRound_(state);
+      }
       // v1.2.0 — prune converged rec.res.journals before the final commit, but
       // only after the persistent convergence counter (top-level state) has
       // observed enough consecutive converged rounds.  Defended with a typeof
@@ -1320,11 +1413,11 @@ function dryRunReport() {
     if (roundFence.active) {
     warnings.push('[WARNING] An unfinished sync-round safety fence exists; the next syncAll will verify final commit or preserve baseline proof before continuing.');
     }
-    const allGLists = getGLists_();
+    const allGLists = providerGetLists_('google');
     const gLists = allowedGoogleLists_(allGLists, safety);
     const selectedGListIds = {};
     gLists.forEach(function(list) { selectedGListIds[list.id] = true; });
-    const msLists = getMsLists_();
+    const msLists = providerGetLists_('microsoft');
     if (isAutoDiscoveryMode_(safety)) {
       const excludedMicrosoft = msLists.filter(function(list) {
         return !isAutoEligibleMicrosoftList_(list, safety);
@@ -1344,7 +1437,7 @@ function dryRunReport() {
       let lifecycle;
       let autoError = null;
       try {
-        gDefaultList = getGDefaultList_();
+        gDefaultList = providerGetDefaultList_('google');
         if (!gDefaultList || !gDefaultList.id || !allGLists.some(function(list) {
           return list.id === gDefaultList.id;
         })) {
@@ -1368,7 +1461,7 @@ function dryRunReport() {
       if (!autoError) {
         gLists.forEach(function(list) {
           try {
-          const tasks = getGTasks_(list.id);
+          const tasks = providerGetTasks_('google', list.id);
           googleTaskCounts[list.id] = tasks.length;
           googleTasks += tasks.length;
           tasks.forEach(function(task) {
@@ -1385,7 +1478,7 @@ function dryRunReport() {
         });
         plan.eligibleMicrosoftLists.forEach(function(list) {
           try {
-          const tasks = getMsTasks_(list.id);
+          const tasks = providerGetTasks_('microsoft', list.id);
           microsoftTaskCounts[list.id] = tasks.length;
           microsoftTasks += tasks.length;
           tasks.forEach(function(task) {
@@ -1597,7 +1690,7 @@ function dryRunReport() {
   gLists.forEach(function(list) {
       if (isGListFaulted_(state, list.id)) return;
       try {
-      const tasks = getGTasks_(list.id);
+      const tasks = providerGetTasks_('google', list.id);
       gTaskCount += tasks.length;
       tasks.forEach(function(task) {
         explicitMoveInventory.gTasksById[task.id] = task;
@@ -1626,7 +1719,7 @@ function dryRunReport() {
     const mappedMsIds = Array.from(new Set(candidateMsIds));
   mappedMsIds.forEach(function(msListId) {
     try {
-      const tasks = getMsTasks_(msListId);
+      const tasks = providerGetTasks_('microsoft', msListId);
       msTaskCount += tasks.length;
       tasks.forEach(function(task) {
         explicitMoveInventory.msTasksById[task.id] = task;
@@ -1935,7 +2028,7 @@ function applyTaskCreateBatchRelease(params) {
         if (entry.verdict !== 'SOURCE_LOST_DEST_ALIVE') return;
         let task = null;
         try {
-          task = getGTask_(entry.destinationListId, entry.destinationId);
+          task = providerGetTask_('google', entry.destinationListId, entry.destinationId);
         } catch (e) {
           if (isNotFoundError_(e)) throw new Error('TASK_CREATE_RELEASE_EVIDENCE_CHANGED: destination ' +
             entry.destinationId + ' vanished between classification and apply.');
@@ -1947,9 +2040,9 @@ function applyTaskCreateBatchRelease(params) {
         const item = batch.items[entry.index];
         const first = notes.indexOf(item.sentinel);
         if (first >= 0) {
-          updateGTask_(entry.destinationListId, entry.destinationId,
+          providerUpdateTask_('google', entry.destinationListId, entry.destinationId,
             { notes: notes.slice(0, first) + notes.slice(first + item.sentinel.length) });
-          const verified = getGTask_(entry.destinationListId, entry.destinationId);
+          const verified = providerGetTask_('google', entry.destinationListId, entry.destinationId);
           if (!verified || String(verified.notes || '').indexOf(item.sentinel) >= 0) {
             throw new Error('TASK_CREATE_RELEASE_SENTINEL_STRIP_FAILED: destination ' +
               entry.destinationId + ' could not be verified clean; batch left untouched.');
@@ -1987,12 +2080,12 @@ function applyTaskCreateBatchRelease(params) {
  * ---------------------------------------------------------------------- */
 
 function categoryImportanceInventory_(safety, state) {
-  const gLists = allowedGoogleLists_(getGLists_(), safety);
+  const gLists = allowedGoogleLists_(providerGetLists_('google'), safety);
   const items = [];
   gLists.forEach(function(list) {
     let tasks;
     try {
-      tasks = getGTasks_(list.id);
+      tasks = providerGetTasks_('google', list.id);
     } catch (e) {
       if (isNotFoundError_(e)) return;  // bounded: an unreadable list is skipped
       throw e;
@@ -2045,7 +2138,7 @@ function previewCategoryImportance() {
     const state = loadStateForSync_();
     const items = categoryImportanceInventory_(safety, state);
     const report = {
-      enabled: safety.enableCategoryImportance,
+      enabled: categoryImportanceWritesConfirmed_(),
       taskCount: items.length,
       items: items,
       previewToken: categoryImportancePreviewToken_(items),
@@ -2085,9 +2178,6 @@ function applyCategoryImportanceConfirmation(params) {
     const liveToken = categoryImportancePreviewToken_(items);
     if (!params || params.previewToken !== liveToken) {
       throw new Error('CATEGORY_IMPORTANCE_STALE_PREVIEW: Inventory or markers changed; preview again.');
-    }
-    if (!safety.enableCategoryImportance) {
-      throw new Error('CATEGORY_IMPORTANCE_NOT_ENABLED: Set SYNC_ENABLE_CATEGORY_IMPORTANCE=true first.');
     }
     // Persist the acknowledgement in a Script Property: it survives rounds and
     // is reversible.  The sync gate re-reads it every round.

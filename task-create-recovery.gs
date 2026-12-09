@@ -39,7 +39,7 @@
 function taskCreateReleaseReadLive_(kind, listId, taskId) {
   // kind: 'ms' | 'g'.  Returns 'ALIVE' | 'MISSING' | 'READ_FAIL'.
   try {
-    const task = kind === 'ms' ? getMsTask_(listId, taskId) : getGTask_(listId, taskId);
+    const task = providerGetTask_(kind, listId, taskId);
     return task && task.id ? 'ALIVE' : 'MISSING';
   } catch (e) {
     if (isNotFoundError_(e)) return 'MISSING';

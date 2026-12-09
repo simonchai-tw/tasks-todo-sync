@@ -48,6 +48,18 @@ function newState_() {
     // which would silently drop a marker stored there.  Additive and optional for
     // migrated generations (defaulted in normalizeState_).
     resourceJournalConvergedRounds: 0,
+    // v2.0 P4 — scalar anti-resurrection watermark for completed-task retention.
+    // It records the newest completion timestamp ever evicted by RETENTION_PURGE
+    // (including early eviction under state pressure), so the completed-import
+    // block survives the 30-day retiredPairs TTL without storing one entry per
+    // pair.  Additive and optional for migrated generations (defaulted in
+    // normalizeState_), exactly like the counters above.
+    retentionPurgeWatermarkMs: 0,
+    // Dual-cadence.  roundCounter drives the fast/full router;
+    // the two watermark tables are what a fast tick needs before it may run.
+    // Additive and optional for migrated generations (defaulted by
+    // ensureCadenceState_), like the counters above.
+    cadence: { roundCounter: 0, msDeltaLinks: {}, googleUpdatedMin: {} },
     timeBridgeJournal: null,
     deadLetterJournal: [],
     pendingEventDeletions: [],
@@ -122,7 +134,9 @@ function assertStrictSchema3StateShape_(state, errorCode) {
     'listTombstones', 'listTombstoneNames', 'listFaults', 'health', 'updatedAt',
     'retiredPairs', 'absenceHolds', 'listCreateGuards', 'mutationJournal',
     'resourceObservationCursor', 'resourceJournalConvergedRounds',
-    'timeBridgeJournal', 'deadLetterJournal', 'pendingEventDeletions', 'deadLetterEventDeletions'
+    'retentionPurgeWatermarkMs',
+    'timeBridgeJournal', 'deadLetterJournal', 'pendingEventDeletions', 'deadLetterEventDeletions',
+    'cadence'
   ];
   assertKnownObjectKeys_(state, allowedTopLevel, 'state', errorCode);
   if (state.taskCreateBatch !== undefined && state.taskCreateBatch !== null && !validTaskCreateBatch_(state.taskCreateBatch)) {
@@ -2199,9 +2213,9 @@ function assertStrictSchema4StateShape_(state) {
   // Absence terminal-state tables (W2/W3) and Time Bridge state tables (Spec v2.4) are optional.
   const schema4OptionalTopLevel = [
     'retiredPairs', 'absenceHolds', 'listCreateGuards', 'mutationJournal', 'resourceObservationCursor',
-    'resourceJournalConvergedRounds',
+    'resourceJournalConvergedRounds', 'retentionPurgeWatermarkMs',
     'timeBridgeJournal', 'deadLetterJournal', 'pendingEventDeletions', 'deadLetterEventDeletions',
-    'calendarProjection', 'bootstrap', 'recurrenceAdvancement'
+    'calendarProjection', 'bootstrap', 'recurrenceAdvancement', 'cadence'
   ];
   assertKnownObjectKeys_(state, allowedTopLevel.concat(schema4OptionalTopLevel), 'schema=4 state', 'STATE_MALFORMED');
   allowedTopLevel.forEach(function(field) {
@@ -2217,6 +2231,10 @@ function assertStrictSchema4StateShape_(state) {
       (!Number.isInteger(state.resourceJournalConvergedRounds) || state.resourceJournalConvergedRounds < 0)) {
     throw new Error('STATE_MALFORMED: resourceJournalConvergedRounds must be a non-negative integer; overwrite refused.');
   }
+  if (state.retentionPurgeWatermarkMs !== undefined &&
+      (!Number.isFinite(state.retentionPurgeWatermarkMs) || state.retentionPurgeWatermarkMs < 0)) {
+    throw new Error('STATE_MALFORMED: retentionPurgeWatermarkMs must be a non-negative finite number; overwrite refused.');
+  }
   if (state.retiredPairs) assertRetiredPairsTable_(state.retiredPairs);
   if (state.absenceHolds) assertAbsenceHoldsTable_(state.absenceHolds);
   if (state.listCreateGuards) assertListCreateGuardsTable_(state.listCreateGuards);
@@ -2228,6 +2246,7 @@ function assertStrictSchema4StateShape_(state) {
   if (state.calendarProjection) assertCalendarProjection_(state.calendarProjection);
   if (state.bootstrap) assertBootstrapState_(state.bootstrap);
   if (state.recurrenceAdvancement) assertRecurrenceAdvancementState_(state.recurrenceAdvancement);
+  if (state.cadence) assertCadenceState_(state.cadence);
   const legacy = cloneStateForValidation_(state);
   delete legacy.subtasks;
   delete legacy.timeBridgeJournal;
@@ -2237,6 +2256,7 @@ function assertStrictSchema4StateShape_(state) {
   delete legacy.calendarProjection;
   delete legacy.bootstrap;
   delete legacy.recurrenceAdvancement;
+  delete legacy.cadence;
   legacy.schema = 3;
   Object.keys(legacy.g2m || {}).forEach(function(gId) {
     const rec = legacy.g2m[gId];
@@ -2300,6 +2320,25 @@ function assertStrictSchema4StateShape_(state) {
   });
   Object.keys(mappings).forEach(function(gChildId) {
     if (Object.prototype.hasOwnProperty.call(state.g2m, gChildId)) throw new Error('STATE_MALFORMED: subtask gChildId overlaps ordinary g2m mapping; overwrite refused.');
+  });
+}
+
+function assertCadenceState_(cadence) {
+  if (!isStateObject_(cadence)) throw new Error('STATE_MALFORMED: cadence must be an object; overwrite refused.');
+  assertKnownObjectKeys_(cadence, ['roundCounter', 'msDeltaLinks', 'googleUpdatedMin'],
+    'cadence', 'STATE_MALFORMED');
+  if (!Number.isInteger(cadence.roundCounter) || cadence.roundCounter < 0) {
+    throw new Error('STATE_MALFORMED: cadence.roundCounter must be a non-negative integer; overwrite refused.');
+  }
+  ['msDeltaLinks', 'googleUpdatedMin'].forEach(function(field) {
+    if (!isStateObject_(cadence[field])) {
+      throw new Error('STATE_MALFORMED: cadence.' + field + ' must be an object; overwrite refused.');
+    }
+    Object.keys(cadence[field]).forEach(function(key) {
+      if (typeof cadence[field][key] !== 'string') {
+        throw new Error('STATE_MALFORMED: cadence.' + field + '[' + key + '] must be a string; overwrite refused.');
+      }
+    });
   });
 }
 
@@ -2462,6 +2501,7 @@ function normalizeState_(state) {
   if (canonical.updatedAt === undefined) canonical.updatedAt = null;
   if (canonical.resourceObservationCursor === undefined) canonical.resourceObservationCursor = 0;
   if (canonical.resourceJournalConvergedRounds === undefined) canonical.resourceJournalConvergedRounds = 0;
+  if (canonical.retentionPurgeWatermarkMs === undefined) canonical.retentionPurgeWatermarkMs = 0;
   if (canonical.timeBridgeJournal === undefined) canonical.timeBridgeJournal = null;
   if (canonical.deadLetterJournal === undefined) canonical.deadLetterJournal = [];
   if (canonical.pendingEventDeletions === undefined) canonical.pendingEventDeletions = [];

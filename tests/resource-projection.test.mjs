@@ -55,14 +55,12 @@ test('managed resource block is stripped before notes fingerprint and merge', ()
   assert.equal(c.ordinaryFieldFp_(proj, 'notes'), c.ordinaryFieldFp_(plain, 'notes'));
 });
 
-test('native linkedResources create remains uninvoked while the flag is off or on', () => {
+test('a stale native linkedResources property cannot create native linkedResources', () => {
   const { c, script } = load();
   script.setProperty('SYNC_ENABLE_NATIVE_LINKED_RESOURCES', 'true');
   const safety = c.getSafetyConfig_();
-  assert.equal(safety.enableNativeLinkedResources, true);
-  assert.equal(c.nativeLinkedResourceCreateEffective_(safety), false);
-  let creates = 0;
-  c.createMsLinkedResourceNoRetry_ = () => { creates += 1; return { id: 'lr' }; };
+  assert.equal(safety.enableNativeLinkedResources, undefined);
+  assert.equal(typeof c.createMsLinkedResourceNoRetry_, 'undefined');
   const gTask = {
     id: 'g-task', title: 'Same', notes: 'note', status: 'needsAction',
     links: [{ type: 'email', description: 'Mail', link: 'https://mail.google.com/x' }]
@@ -74,9 +72,10 @@ test('native linkedResources create remains uninvoked while the flag is off or o
   const rec = { msId: 'ms-task', gListId: 'g-list', msListId: 'ms-list' };
   const plan = c.planResourceProjection_(gTask, msTask, rec, safety, 'note', 'note');
   assert.equal(plan.nativeCreate, false);
-  assert.equal(creates, 0);
   assert.equal(plan.writeMicrosoft, true);
   assert.equal(plan.microsoftBody.content.includes('--- tasks-todo-sync ---'), true);
+  // The retired create path emitted this diagnostic; a resurrected branch must fail here.
+  assert.equal(plan.diagnostic.indexOf('NATIVE_LINKED_RESOURCE_CREATE_SKIPPED'), -1);
 });
 
 test('MS linkedResources observation opens the M->G branch; unobserved stays closed', () => {
@@ -148,9 +147,20 @@ test('malformed managed block fails closed and does not merge notes', () => {
   assert.equal(notes.ok, false);
 });
 
-test('default native linked resources flag is off', () => {
+test('the safety config carries no native linked resources field', () => {
   const { c } = load();
-  assert.equal(c.getSafetyConfig_().enableNativeLinkedResources, false);
+  assert.equal(c.getSafetyConfig_().enableNativeLinkedResources, undefined);
+});
+
+test('a retired knob error code is classified as UNCLASSIFIED, never as itself', () => {
+  const { c } = load();
+  // A knob that no longer exists must not be named in the classifier: keeping a
+  // dead code there makes the retired knob look alive in every warning surface.
+  assert.equal(c.boundedSafetyConfigIssue_(new Error('SYNC_NATIVE_LINKED_RESOURCES_FLAG_INVALID: x')),
+    'SAFETY_CONFIGURATION_INVALID:UNCLASSIFIED');
+  // A live knob error code still classifies as itself.
+  assert.equal(c.boundedSafetyConfigIssue_(new Error('SYNC_TIME_BADGE_FLAG_INVALID: x')),
+    'SAFETY_CONFIGURATION_INVALID:SYNC_TIME_BADGE_FLAG_INVALID');
 });
 
 test('Style A: resource block renders clean [Tag] Title without category headers or bullet lists', () => {
