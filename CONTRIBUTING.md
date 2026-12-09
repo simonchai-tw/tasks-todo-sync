@@ -44,14 +44,14 @@ Before submitting any code changes, ensure all static validations and automated 
 # Run static architecture and package dry-run checks
 npm run check
 
-# Run full hermetic unit test suite (549 tests)
+# Run full hermetic unit test suite
 npm test
 
 # (Optional) Run 600-pair deterministic stress simulation
 npm run stress:600
 ```
 
-All 549 automated tests and package checks must pass with exit code `0`.
+All automated tests and package checks must pass with exit code `0`.
 
 ## Submitting Pull Requests
 
@@ -60,6 +60,19 @@ All 549 automated tests and package checks must pass with exit code `0`.
 3. **Add Tests**: If modifying synchronization logic, field merge, or setup workflows, add corresponding unit tests under `tests/`.
 4. **Check Validations**: Run `npm run check && npm test` locally.
 5. **Use the PR Template**: Fill out the pull request template completely, explaining the motivation, changes made, and verification steps.
+
+### What gets accepted
+
+This project welcomes pull requests, but it is maintained by one person, with an automated agent doing review, testing, and live verification. A merged PR becomes the maintainer's responsibility, so the bar is narrow on purpose.
+
+1. **Small and focused.** One change per PR. No batch refactors.
+2. **Rebased onto latest `main`.** Upstream moves fast. A PR based on an old release will be asked to rebase first.
+3. **Tests pass.** Run `npm run check && npm test` locally; all must pass. Changes to sync logic need new tests.
+4. **Live verification for behavior changes.** Anything touching authorization, tokens, sync behavior, deletion, or calendar scope needs a live run on a throwaway account. Unit tests alone are not enough.
+5. **No default changes without discussion first.** Sync interval, trigger cadence, OAuth scope, deletion behavior: open an issue first. A PR that changes a default as a side effect will be declined.
+6. **Security PRs must state the threat model.** Who the attacker is, what they can already do, and what this stops. Hardening that only matters once an attacker already has the machine or the account will be weighed as such.
+
+Review may be slow, and may come back with "split this" or "rebase and re-verify."
 
 ## Commit Message Shorthand
 
