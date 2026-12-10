@@ -6,8 +6,8 @@ Thank you for your interest in contributing to Tasks–To Do Sync! This project 
 
 Tasks–To Do Sync is stateful infrastructure. Because tasks represent real personal and work commitments, all contributions must uphold strict correctness and data-safety guarantees:
 
-1. **The 19 Canonical `.gs` Files**:
-   The Apps Script runtime consists of exactly 19 root-level `.gs` files listed in `lib/gas-files.mjs`. Do not introduce new `.gs` files or remove existing ones without prior architectural review.
+1. **The 24 Canonical `.gs` Files**:
+   The Apps Script runtime consists of exactly 24 root-level `.gs` files listed in `lib/gas-files.mjs`. Do not introduce new `.gs` files or remove existing ones without prior architectural review.
 2. **Deterministic Architecture & Load Order**:
    Apps Script evaluates top-level scripts in an environment where declaration order matters. Every function or class must pass canonical, reverse, and shuffled load-order gates.
 3. **Core Scheduler Invariants**:

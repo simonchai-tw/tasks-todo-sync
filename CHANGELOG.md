@@ -38,8 +38,8 @@ The wizard now exposes six controls instead of two: calendar projection, calenda
 
 ### Verification
 
-- `npm test`: 794/794 passing.
-- `npm run check` (static validation + 35-file package dry-run), `npm run docs:check` (794/794, v2.0.0) and `git diff --check`: clean.
+- `npm test`: 802/802 passing.
+- `npm run check` (static validation + 35-file package dry-run), `npm run docs:check` (802/802, v2.0.0) and `git diff --check`: clean.
 - Version `2.0.0` is consistent across `package.json`, `package-lock.json`, `docs/reliability.json`, the website badge, this changelog and the companion project (`Version`, `FileVersion`, `AssemblyVersion`).
 - Runtime: 24 canonical Apps Script source files.
 
