@@ -519,8 +519,14 @@ function pollPersonalMicrosoftAuth_() {
   }
 }
 
-function clearPersonalMicrosoftTokens_() {
-  const properties = PropertiesService.getUserProperties();
+function clearPersonalMicrosoftAccessToken_(properties) {
+  const target = properties || PropertiesService.getUserProperties();
+  target.deleteProperty(MS_PERSONAL_ACCESS_TOKEN_KEY_);
+  target.deleteProperty(MS_PERSONAL_ACCESS_EXPIRES_AT_KEY_);
+}
+
+function clearPersonalMicrosoftTokensUnlocked_(properties) {
+  const target = properties || PropertiesService.getUserProperties();
   [
     MS_PERSONAL_ACCESS_TOKEN_KEY_,
     MS_PERSONAL_REFRESH_TOKEN_KEY_,
@@ -528,8 +534,22 @@ function clearPersonalMicrosoftTokens_() {
     MS_PERSONAL_GRANTED_SCOPE_KEY_,
     MS_PERSONAL_VERIFIED_KEY_
   ].forEach(function(key) {
-    properties.deleteProperty(key);
+    target.deleteProperty(key);
   });
+  const rawSession = target.getProperty(MS_PERSONAL_DEVICE_SESSION_KEY_);
+  const pendingSession = rawSession ? parsePersonalDeviceSession_(rawSession) : null;
+  discardPersonalMicrosoftDeviceSession_(target, pendingSession);
+  clearPersonalMicrosoftModeSwitchApproval_();
+}
+
+function clearPersonalMicrosoftTokens_() {
+  const lock = LockService.getUserLock();
+  lock.waitLock(5000);
+  try {
+    clearPersonalMicrosoftTokensUnlocked_(PropertiesService.getUserProperties());
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function refreshPersonalMicrosoftAccessToken_() {
@@ -541,23 +561,36 @@ function refreshPersonalMicrosoftAccessToken_() {
       properties.getProperty(MS_PERSONAL_REFRESH_TOKEN_KEY_) || ''
     );
     if (!oldRefreshToken) {
+      clearPersonalMicrosoftAccessToken_(properties);
       throw new Error('MICROSOFT_PERSONAL_REAUTH_REQUIRED');
     }
-    const result = microsoftOAuthPost_(MS_PERSONAL_AUTHORITY_ + '/token', {
-      client_id: MS_PERSONAL_CLIENT_ID_,
-      grant_type: 'refresh_token',
-      refresh_token: oldRefreshToken,
-      scope: MS_PERSONAL_SCOPE_
-    });
+    let result;
+    try {
+      result = microsoftOAuthPost_(MS_PERSONAL_AUTHORITY_ + '/token', {
+        client_id: MS_PERSONAL_CLIENT_ID_,
+        grant_type: 'refresh_token',
+        refresh_token: oldRefreshToken,
+        scope: MS_PERSONAL_SCOPE_
+      });
+    } catch (error) {
+      clearPersonalMicrosoftAccessToken_(properties);
+      throw error;
+    }
     if (!result.ok) {
       const errorCode = safeMicrosoftOAuthErrorCode_(result.body);
       if (errorCode === 'invalid_grant') {
-        clearPersonalMicrosoftTokens_();
+        clearPersonalMicrosoftTokensUnlocked_(properties);
         throw new Error('MICROSOFT_PERSONAL_REAUTH_REQUIRED');
       }
+      clearPersonalMicrosoftAccessToken_(properties);
       throw new Error('MICROSOFT_PERSONAL_REFRESH_FAILED:' + errorCode);
     }
-    storePersonalMicrosoftTokens_(result.body || {}, false);
+    try {
+      storePersonalMicrosoftTokens_(result.body || {}, false);
+    } catch (error) {
+      clearPersonalMicrosoftAccessToken_(properties);
+      throw error;
+    }
     return String(properties.getProperty(MS_PERSONAL_ACCESS_TOKEN_KEY_) || '');
   } finally {
     lock.releaseLock();

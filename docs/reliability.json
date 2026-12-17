@@ -1,8 +1,8 @@
 {
-  "version": "2.0.0",
-  "tests": 802,
-  "pass": 802,
+  "version": "2.0.1",
+  "tests": 808,
+  "pass": 808,
   "fail": 0,
   "runner": "node --test --test-reporter=tap",
-  "generatedAt": "2026-12-09T08:32:02.565Z"
+  "generatedAt": "2026-12-17T13:22:11.978Z"
 }

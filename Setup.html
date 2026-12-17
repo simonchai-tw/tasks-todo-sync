@@ -542,6 +542,19 @@
           <span>One or more Google setup invariants need attention. Review your Script Properties or refresh.</span>
         </div>
 
+        <details style="margin-bottom: 20px; padding: 12px 14px; background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 0.85rem; color: var(--text-muted);">
+          <summary style="cursor: pointer; font-weight: 600; color: var(--text);">Seeing &ldquo;This app is blocked&rdquo; on a personal Gmail account?</summary>
+          <p style="margin-top: 8px;">Google increasingly restricts sensitive scopes on Apps Script&rsquo;s default unmanaged project. Link your script to your own free standard Google Cloud project in <strong>Testing</strong> mode (no billing or credit card required):</p>
+          <ol style="margin: 8px 0 8px 20px; line-height: 1.6;">
+            <li>Create a standard project in <strong>Google Cloud Console</strong> and copy its <strong>Project number</strong>.</li>
+            <li>In <strong>Google Auth Platform &rarr; Audience</strong> (or <strong>OAuth consent screen</strong>), choose <strong>External</strong> and keep status as <strong>Testing</strong>.</li>
+            <li>Add your personal Gmail address under <strong>Test users</strong>.</li>
+            <li>Enable <strong>Google Tasks API</strong> and <strong>Google Calendar API</strong> under <strong>Enabled APIs &amp; services</strong>.</li>
+            <li>In Apps Script <strong>Project Settings &rarr; GCP Project</strong>, paste the <strong>Project number</strong>, click <strong>Set project</strong>, and re-run authorization.</li>
+          </ol>
+          <p><a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md#troubleshooting-this-app-is-blocked-on-personal-google-accounts" target="_blank" rel="noopener noreferrer" style="color: var(--primary); font-weight: 600; text-decoration: none;">Open the full troubleshooting guide &rarr;</a></p>
+        </details>
+
         <div class="actions-bar">
           <button class="btn btn-primary" id="btnStep1Continue" onclick="navigateToStep(2)">
             Continue to Microsoft Connect &rarr;

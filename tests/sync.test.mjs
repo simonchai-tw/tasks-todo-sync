@@ -1355,7 +1355,7 @@ test('web app GET serves read-only actions only; side effects are POST-only', ()
     assert.equal(envelopes.at(-1).ok, true, action + ' stays probeable over GET');
   }
   assert.equal(context.dispatchWebAppAction_('syncAll', [], 'POST').ok, true);
-  context.doPost({ postData: { contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
+  context.doPost({ postData: { type: 'application/json', contents: JSON.stringify({ action: 'syncAll', params: [] }) } });
   assert.equal(envelopes.at(-1).ok, true);
   assert.deepEqual(envelopes.at(-1).result, { completed: true });
 });
@@ -9188,4 +9188,261 @@ test('fingerprintRemoteProject recognises a healthy remote pulled as .js', async
   assert.equal(result.confidence, 'high');
   // Only the genuinely foreign file is reported, not the 18 managed sources.
   assert.deepEqual(result.unknownFiles, ['notes.js']);
+});
+
+test('doPost enforces application/json content type and string action', () => {
+  const { context } = loadContext();
+  const envelopes = [];
+  context.ContentService = {
+    MimeType: { JSON: 'application/json' },
+    createTextOutput(text) {
+      envelopes.push(JSON.parse(text));
+      return { setMimeType() { return this; } };
+    }
+  };
+  context.syncAll = () => ({ completed: true });
+
+  for (const badType of [undefined, '', 'text/plain', 'application/x-www-form-urlencoded']) {
+    context.doPost({
+      postData: {
+        type: badType,
+        contents: JSON.stringify({ action: 'syncAll', params: [] })
+      }
+    });
+    assert.equal(envelopes.at(-1).ok, false);
+    assert.equal(envelopes.at(-1).error.code, 'BAD_REQUEST');
+  }
+
+  for (const badBody of ['[1,2,3]', JSON.stringify({ action: 123 }), JSON.stringify({ action: null }), JSON.stringify({ action: { name: 'syncAll' } }), JSON.stringify({})]) {
+    context.doPost({
+      postData: {
+        type: 'application/json',
+        contents: badBody
+      }
+    });
+    assert.equal(envelopes.at(-1).ok, false);
+    assert.equal(envelopes.at(-1).error.code, 'BAD_REQUEST');
+  }
+
+  context.doPost({
+    postData: {
+      type: 'application/json; charset=utf-8',
+      contents: JSON.stringify({ action: 'syncAll', params: [] })
+    }
+  });
+  assert.equal(envelopes.at(-1).ok, true);
+  assert.deepEqual(envelopes.at(-1).result, { completed: true });
+});
+
+test('startAuthorization, startAdvancedAuthorization, exportSyncState, and exportRawSyncState never log sensitive codes, URLs, or state', () => {
+  const logs = [];
+  const warns = [];
+  const { context } = loadContext({
+    scriptValues: { MS_AUTH_MODE: 'personal_device' },
+    userValues: {
+      sync_state_main_manifest: 'raw-manifest-sentinel',
+      sync_state_main_successful_round_manifest: 'raw-success-sentinel'
+    },
+    urlFetchApp: {
+      fetch() {
+        return httpResponse(200, JSON.stringify({
+          device_code: 'private-device-code-sentinel',
+          user_code: 'USER-CODE-SENTINEL',
+          verification_uri: 'https://www.microsoft.com/link',
+          expires_in: 900,
+          interval: 5
+        }));
+      }
+    }
+  });
+  context.console = {
+    log: (value) => logs.push(String(value)),
+    warn: (value) => warns.push(String(value)),
+    error: () => {}
+  };
+  context.CacheService = { getUserCache: () => ({}) };
+  context.OAuth2 = {
+    createService() {
+      const svc = {
+        setAuthorizationBaseUrl() { return svc; },
+        setTokenUrl() { return svc; },
+        setClientId() { return svc; },
+        setClientSecret() { return svc; },
+        setCallbackFunction() { return svc; },
+        setPropertyStore() { return svc; },
+        setCache() { return svc; },
+        setLock() { return svc; },
+        setScope() { return svc; },
+        setParam() { return svc; },
+        hasAccess() { return false; },
+        getAuthorizationUrl() { return 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?secret=auth-url-sentinel'; }
+      };
+      return svc;
+    }
+  };
+  context.getConfig_ = () => ({ tenantId: 'common', clientId: 'cid', clientSecret: 'csec' });
+  const testState = context.newState_();
+  testState.g2m['g-secret-task'] = { msId: 'ms-secret-task', gListId: 'g-list', msListId: 'ms-list' };
+  context.loadStateForInspection_ = () => ({ corrupt: false, state: testState });
+
+  const personal = context.startAuthorization();
+  assert.equal(personal.userCode, 'USER-CODE-SENTINEL');
+  assert.equal(personal.verificationUri, 'https://www.microsoft.com/link');
+
+  const advanced = context.startAdvancedAuthorization();
+  assert.equal(advanced.status, 'pending');
+  assert.match(advanced.authorizationUrl, /auth-url-sentinel/);
+
+  const exportedState = context.exportSyncState();
+  assert.equal(exportedState.g2m['g-secret-task'].msId, 'ms-secret-task');
+
+  const rawBundle = context.exportRawSyncState();
+  assert.equal(rawBundle.properties.sync_state_main_manifest, 'raw-manifest-sentinel');
+  assert.equal(warns.some((line) => line.includes('WARNING')), true);
+
+  const combinedLogs = logs.join('\n');
+  for (const secret of [
+    'USER-CODE-SENTINEL',
+    'https://www.microsoft.com/link',
+    'auth-url-sentinel',
+    'private-device-code-sentinel',
+    'g-secret-task',
+    'ms-secret-task',
+    'raw-manifest-sentinel',
+    'raw-success-sentinel'
+  ]) {
+    assert.equal(combinedLogs.includes(secret), false, 'console.log must not contain ' + secret);
+  }
+});
+
+test('refresh clears stale access tokens on failure and avoids lock re-entry on invalid_grant', () => {
+  let held = false;
+  let lockCount = 0;
+  const nonReentrantLockService = {
+    getUserLock: () => ({
+      waitLock() {
+        if (held) throw new Error('NON_REENTRANT_LOCK_DEADLOCK');
+        held = true;
+        lockCount += 1;
+      },
+      releaseLock() {
+        held = false;
+      }
+    }),
+    getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+  };
+
+  // 1. Transient failure clears stale access token but preserves refresh token.
+  {
+    const { context, userStore } = loadContext({
+      userValues: {
+        MS_PERSONAL_ACCESS_TOKEN: 'stale-access',
+        MS_PERSONAL_ACCESS_EXPIRES_AT: '12345',
+        MS_PERSONAL_REFRESH_TOKEN: 'keep-refresh'
+      },
+      urlFetchApp: { fetch: () => httpResponse(500, JSON.stringify({ error: 'server_error' })) },
+      lockService: nonReentrantLockService
+    });
+    assert.throws(() => context.refreshPersonalMicrosoftAccessToken_(), /MICROSOFT_PERSONAL_REFRESH_FAILED:server_error/);
+    assert.equal(userStore.values.MS_PERSONAL_ACCESS_TOKEN, undefined);
+    assert.equal(userStore.values.MS_PERSONAL_ACCESS_EXPIRES_AT, undefined);
+    assert.equal(userStore.values.MS_PERSONAL_REFRESH_TOKEN, 'keep-refresh');
+    assert.equal(held, false);
+  }
+
+  // 2. Missing refresh token clears stale access token before throwing.
+  {
+    const { context, userStore } = loadContext({
+      userValues: {
+        MS_PERSONAL_ACCESS_TOKEN: 'orphan-access',
+        MS_PERSONAL_ACCESS_EXPIRES_AT: '12345'
+      },
+      lockService: nonReentrantLockService
+    });
+    assert.throws(() => context.refreshPersonalMicrosoftAccessToken_(), /MICROSOFT_PERSONAL_REAUTH_REQUIRED/);
+    assert.equal(userStore.values.MS_PERSONAL_ACCESS_TOKEN, undefined);
+    assert.equal(userStore.values.MS_PERSONAL_ACCESS_EXPIRES_AT, undefined);
+    assert.equal(held, false);
+  }
+
+  // 3. invalid_grant clears all tokens and pending session without re-entering UserLock.
+  {
+    const { context, userStore } = loadContext({
+      userValues: {
+        MS_PERSONAL_ACCESS_TOKEN: 'stale-access',
+        MS_PERSONAL_ACCESS_EXPIRES_AT: '12345',
+        MS_PERSONAL_REFRESH_TOKEN: 'revoked-refresh',
+        MS_PERSONAL_DEVICE_SESSION_V1: JSON.stringify({
+          schema: 1, deviceCode: 'dc', userCode: 'UC',
+          verificationUri: 'https://www.microsoft.com/link',
+          expiresAt: 9999999999999, intervalSec: 5, nextPollAt: 0
+        })
+      },
+      urlFetchApp: { fetch: () => httpResponse(400, JSON.stringify({ error: 'invalid_grant' })) },
+      lockService: nonReentrantLockService
+    });
+    const beforeLocks = lockCount;
+    assert.throws(() => context.refreshPersonalMicrosoftAccessToken_(), /MICROSOFT_PERSONAL_REAUTH_REQUIRED/);
+    assert.equal(lockCount - beforeLocks, 1);
+    assert.equal(userStore.values.MS_PERSONAL_ACCESS_TOKEN, undefined);
+    assert.equal(userStore.values.MS_PERSONAL_REFRESH_TOKEN, undefined);
+    assert.equal(userStore.values.MS_PERSONAL_DEVICE_SESSION_V1, undefined);
+    assert.equal(held, false);
+  }
+});
+
+test('authCallback clears stale Personal access token when switching to Advanced mode', () => {
+  const { context, scriptStore, userStore } = loadContext({
+    userValues: {
+      MS_PERSONAL_ACCESS_TOKEN: 'stale-personal-access',
+      MS_PERSONAL_ACCESS_EXPIRES_AT: '12345'
+    }
+  });
+  context.HtmlService = { createHtmlOutput: (html) => ({ html }) };
+  context.microsoftService_ = () => ({ handleCallback: () => true });
+  context.authCallback({ parameter: { code: 'ok' } });
+  assert.equal(scriptStore.values.MS_AUTH_MODE, 'advanced_entra');
+  assert.equal(userStore.values.MS_PERSONAL_ACCESS_TOKEN, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_ACCESS_EXPIRES_AT, undefined);
+});
+
+test('forgetPersonalMicrosoftAuthorization locks UserLock and clears pending device session', () => {
+  let lockAcquisitions = 0;
+  let held = false;
+  const { context, userStore } = loadContext({
+    scriptValues: { MS_AUTH_MODE: 'personal_device' },
+    userValues: {
+      MS_PERSONAL_REFRESH_TOKEN: 'private-refresh',
+      MS_PERSONAL_ACCESS_TOKEN: 'private-access',
+      MS_PERSONAL_ACCESS_EXPIRES_AT: '9999999999999',
+      MS_PERSONAL_DEVICE_SESSION_V1: JSON.stringify({
+        schema: 1, deviceCode: 'pending-dc', userCode: 'PENDING',
+        verificationUri: 'https://www.microsoft.com/link',
+        expiresAt: 9999999999999, intervalSec: 5, nextPollAt: 0
+      }),
+      MS_PERSONAL_MODE_SWITCH_PENDING_V1: JSON.stringify({
+        schema: 2, from: 'advanced_entra', to: 'personal_device',
+        approved: true, approvedAt: 1000, expiresAt: 601000
+      })
+    },
+    lockService: {
+      getUserLock: () => ({
+        waitLock() { lockAcquisitions += 1; held = true; },
+        releaseLock() { held = false; }
+      }),
+      getScriptLock: () => ({ waitLock() {}, releaseLock() {} })
+    }
+  });
+  context.console = { log: () => {} };
+  const cleared = context.forgetPersonalMicrosoftAuthorization();
+  assert.deepEqual(JSON.parse(JSON.stringify(cleared)), { status: 'cleared' });
+  assert.equal(lockAcquisitions, 1);
+  assert.equal(held, false);
+  assert.equal(userStore.values.MS_PERSONAL_REFRESH_TOKEN, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_ACCESS_TOKEN, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_DEVICE_SESSION_V1, undefined);
+  assert.equal(userStore.values.MS_PERSONAL_MODE_SWITCH_PENDING_V1, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.pollPersonalMicrosoftAuthorization())), {
+    status: 'not_started'
+  });
 });

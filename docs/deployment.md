@@ -63,7 +63,7 @@ On the setup page, click **Connect**. The page displays a short `user_code`, Mic
 
 From v0.7.5 the consent screen lists a second permission line, **Mail box settings** (`MailboxSettings.Read`), next to the existing **To-Do tasks** line. Microsoft's consent page may render only the first item with a visible checkmark; this is Microsoft's rendering, and accepting the consent grants the listed permissions (verified on a live test account: the granted scope record included `MailboxSettings.Read` after accepting this screen).
 
-If you prefer the Apps Script editor instead of the web page, run `startAuthorization()` to begin or resume the same Personal flow, then follow the bounded address and one-time code in the execution log. Do not copy property values or provider responses into bug reports.
+If you prefer the Apps Script editor instead of the web page, run `startAuthorization()` to begin or resume the same Personal flow, then follow the bounded address and one-time code returned by the function (and displayed by the private Setup web app; verification codes and URLs are not printed to execution logs). Do not copy property values or provider responses into bug reports.
 
 Authorization is transactional: the active mode changes to `personal_device` only after a complete token response, including a refresh token, has been stored. A cancelled, declined, expired, or failed attempt leaves an existing Advanced installation active.
 
@@ -86,7 +86,7 @@ Create the app registration in a Microsoft Entra tenant you can administer. The 
 3. Create a client secret and copy its **Value**, not its ID. Keep it private.
 4. In Apps Script **Project Settings → Script Properties**, add `MS_AUTH_MODE=advanced_entra`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, and optionally `MS_TENANT_ID` and `ALERT_EMAIL`.
 5. Run `showRedirectUri()`. Add the displayed address in Entra **Authentication → Web → Redirect URI**.
-6. Run `startAdvancedAuthorization()`, open its URL, and sign in to Microsoft. `startAuthorization()` is also mode-aware and follows the active configuration.
+6. Run `startAdvancedAuthorization()`, open its returned `authorizationUrl` (or use `authCallback`), and sign in to Microsoft. `startAuthorization()` is also mode-aware and follows the active configuration.
 
 Google Tasks natively stores date-only due dates. With Time Bridge enabled (default), task due times and Microsoft To Do reminders synchronize bidirectionally.
 
@@ -127,6 +127,18 @@ Everything the engine asks for, why it asks, and whether you can live without it
 | `offline_access` | Keep a refresh token so the 10-minute rounds run unattended | No |
 
 The web app itself is deployed with **access = MYSELF**: only the deploying Google account can reach it, and side-effecting actions accept POST requests only.
+
+## Troubleshooting: "This app is blocked" on personal Google accounts
+
+Google increasingly restricts sensitive OAuth scopes (`calendar`, `tasks`, `script.external_request`) on Apps Script's default unmanaged Google Cloud project. On a personal `@gmail.com` account, authorizing the script may stop with **"This app is blocked"** instead of showing **Advanced → Go to project → Allow**.
+
+Link your private Apps Script project to your own standard Google Cloud project in **Testing** mode (completely free, no credit card or billing required):
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/), create a standard project (for example `tasks-todo-sync-private`), and copy its **Project number** (do not enable billing).
+2. Open **Google Auth Platform → Audience** (or **APIs & Services → OAuth consent screen**), choose **External**, and keep the publishing status set to **Testing**.
+3. Under **Test users**, add your own personal Gmail address.
+4. In **APIs & Services → Enabled APIs & services**, enable **Google Tasks API** and **Google Calendar API**.
+5. In the Apps Script editor, open **Project Settings → Google Cloud Platform (GCP) Project → Change project**, paste the **Project number**, click **Set project**, and re-run authorization (**Advanced → Go to project → Allow**).
 
 ## Time Bridge: Due times, reminders, and calendar projection
 

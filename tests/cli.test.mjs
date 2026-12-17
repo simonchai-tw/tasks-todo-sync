@@ -746,6 +746,60 @@ test('preferences --json calls the bounded Apps Script preference endpoint', asy
   }]);
 });
 
+test('preferences --json forwards calendar intake, time badge, and completed retention controls and rejects invalid values', async () => {
+  const cwd = resolve('cli-test-preferences-all');
+  const target = join(cwd, 'tasks-todo-sync-app');
+  const fake = createFakeRuntime({
+    cwd,
+    files: {
+      [join(target, '.clasp.json')]: JSON.stringify({ scriptId: 'script-1', rootDir: '.' }),
+      [join(target, '.tasks-todo-sync-companion.json')]: JSON.stringify({
+        schemaVersion: 1,
+        tool: 'tasks-todo-sync-companion',
+        scriptId: 'script-1',
+        deploymentId: 'AKfycbMARKER'
+      })
+    },
+    onWebApp: async ({ params }) => ({ ok: true, result: { ok: true, applied: params } })
+  });
+
+  const exitCode = await main([
+    'preferences',
+    '--json',
+    '--calendar-projection', 'true',
+    '--calendar-reminder', 'false',
+    '--calendar-intake', 'false',
+    '--time-badge', 'true',
+    '--completed-retention-mode', 'off',
+    '--completed-retention-days', '180'
+  ], fake.runtime);
+  const payload = JSON.parse(fake.output.at(-1));
+  const webAppCall = fake.webAppCalls.find(({ action }) => action === 'setupWizardSavePreferences');
+
+  assert.equal(exitCode, 0);
+  assert.equal(payload.ok, true);
+  assert.deepEqual(webAppCall.params, [{
+    calendarProjectionEnabled: true,
+    calendarReminderEnabled: false,
+    calendarIntakeEnabled: false,
+    timeBadgeEnabled: true,
+    completedRetentionMode: 'OFF',
+    completedRetentionDays: 180
+  }]);
+
+  for (const badArgs of [
+    ['preferences', '--json', '--completed-retention-mode', 'INVALID'],
+    ['preferences', '--json', '--completed-retention-days', '7'],
+    ['preferences', '--json', '--completed-retention-days', '9999'],
+    ['preferences', '--json', '--completed-retention-days', 'abc']
+  ]) {
+    const badFake = createFakeRuntime({ cwd });
+    const badCode = await main(badArgs, badFake.runtime);
+    assert.equal(badCode, 1);
+    assert.equal(JSON.parse(badFake.output.at(-1)).ok, false);
+  }
+});
+
 // detect had NO coverage at all before P0-2: the name filter at cli.mjs:319 was
 // never exercised, which is how a renamed project could be reported as an empty
 // Drive for six releases. These tests exist to keep that from coming back.

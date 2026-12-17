@@ -1846,7 +1846,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
       <div class="badges">
         <span class="badge"><i class="badge-dot"></i><span data-i18n="badge_selfhosted">Self-Hosted</span></span>
         <span class="badge mit"><i class="badge-dot"></i>MIT License</span>
-        <span class="badge ver"><i class="badge-dot"></i>v2.0.0</span>
+        <span class="badge ver"><i class="badge-dot"></i>v2.0.1</span>
       </div>
 
       <h1 class="hero-title">
@@ -2156,7 +2156,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
 
     <div class="stat-strip">
       <div class="stat-card reveal">
-        <div class="stat-num" data-count="802">802</div>
+        <div class="stat-num" data-count="808">808</div>
         <div class="stat-label" data-i18n="stat_1">Automated tests covering sync engine</div>
       </div>
       <div class="stat-card reveal">
@@ -2298,6 +2298,10 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
           <span class="know-num">6</span>
           <div class="know-content" data-i18n="know_oauth"><b>Why Google asks for Calendar access.</b> The consent screen lists the Calendar scope even when calendar projection is switched off: an Apps Script project's <b>appsscript.json</b> manifest is static and cannot request scopes conditionally. The engine only reads and writes the single dedicated <b>Tasks-ToDo-Sync</b> calendar it creates itself.</div>
         </div>
+        <div class="know-item">
+          <span class="know-num">7</span>
+          <div class="know-content" data-i18n="know_gcp"><b>Seeing "This app is blocked" on personal Gmail?</b> Google increasingly restricts sensitive scopes on Apps Script's default unmanaged Cloud project. Link your script to your own free standard GCP project in <b>Testing</b> mode (no credit card required) using the <a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md#troubleshooting-this-app-is-blocked-on-personal-google-accounts" target="_blank" rel="noopener"><b>5-step Standard GCP guide</b></a>.</div>
+        </div>
       </div>
       <div class="know-footer">
         <span class="know-footer-icon">ℹ</span>
@@ -2410,10 +2414,10 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
       </div>
 
       <div class="roadmap-card reveal">
-        <h3 data-i18n="road_h3">🗺 Roadmap — v2.1.0 (2027 H1)</h3>
+        <h3 data-i18n="road_h3">🗺 Roadmap — v2.1.0</h3>
         <ul>
-          <li><b data-i18n="road1_b">Open-standard CalDAV (VTODO) provider</b> — <span data-i18n="road1_d">the Microsoft To Do leg is replaced by a CalDAV provider built on the v2.0.0 provider layer, connecting Google Tasks with Nextcloud, Radicale/Baïkal, Apple Reminders, and Tasks.org.</span></li>
-          <li><b data-i18n="road2_b">Drive cold storage &amp; attachment vault</b> — <span data-i18n="road2_d">an optional Google Drive archive for long-completed tasks, re-hydrated if a task is reopened, plus Drive-backed links for Microsoft To Do attachments.</span></li>
+          <li><b data-i18n="road1_b">Open-standard CalDAV (VTODO) provider</b> — <span data-i18n="road1_d">built on the v2.0.0 provider layer to replace the Microsoft To Do leg, connecting Google Tasks with free cloud CalDAV providers, Apple Reminders, Windows, and Android clients inside Google Apps Script.</span></li>
+          <li><b data-i18n="road2_b">Zero Google Drive permissions</b> — <span data-i18n="road2_d">completed-task retention keeps Apps Script storage bounded natively without requesting any Google Drive OAuth scope.</span></li>
           <li><b data-i18n="road3_b">Native macOS installer</b> — <span data-i18n="road3_d">the zero-prerequisite standalone installer already shipped for Windows comes to macOS.</span></li>
         </ul>
       </div>
@@ -3036,6 +3040,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'know_calendar': '<b>日曆投影預設開啟。</b>帶時間的任務會以 30 分鐘靜音事件呈現；彈出提醒預設關閉，需要時再自行開啟。',
     'know_marker': '<b>時間成分。</b>Google Tasks 只儲存日期。在備註第一行加上 <b>[TTS-TIME:15:30]</b>，引擎會記錄該時間、寫入 Microsoft 到期時間與提醒，然後把標記從備註中移除。',
     'know_oauth': '<b>為什麼 Google 會要求日曆權限。</b>即使關閉日曆投影，同意畫面仍會列出日曆權限：Apps Script 專案的 <b>appsscript.json</b> 資訊清單是靜態的，無法依條件請求權限。引擎只會讀寫它自己建立的那個 <b>Tasks-ToDo-Sync</b> 專用日曆。',
+    'know_gcp': '<b>個人 Gmail 出現「This app is blocked」？</b>Google 持續收緊 Apps Script 預設未受管專案的敏感權限審查。只要免費建立自己的標準 GCP 專案並設為 <b>Testing</b>（免綁信用卡），依 <a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md#troubleshooting-this-app-is-blocked-on-personal-google-accounts" target="_blank" rel="noopener"><b>5 步標準 GCP 綁定指南</b></a> 連結即可通過授權。',
     'know_more': '完整的限制、權限範圍表與操作建議，都寫在 <b>部署指南</b>裡——安裝前值得先讀一遍。',
     'wiz_s1_h': '授權 Google Tasks',
     'wiz_s1_p': '確認私有執行權限與安全設定（若遇未驗證提示請選允許），絕無第三方中繼。',
@@ -3064,11 +3069,11 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'doc3_d': '測試邊界、容量極限與已知限制',
     'doc4_t': 'GitHub Issue 回饋',
     'doc4_d': '提問交流、功能建議與社群支援',
-    'road_h3': '🗺 未來藍圖 (Roadmap) — v2.1.0（2027 上半年）',
+    'road_h3': '🗺 未來藍圖 (Roadmap) — v2.1.0',
     'road1_b': '開放標準 CalDAV（VTODO）供應端',
-    'road1_d': '以 v2.0.0 的供應端抽象層為基礎，把 Microsoft To Do 那一端換成 CalDAV，連接 Google Tasks 與 Nextcloud、Radicale/Baïkal、Apple 提醒事項、Android 的 Tasks.org。',
-    'road2_b': 'Google Drive 冷儲存與跨雲端附件保險庫',
-    'road2_d': '選用的 Drive 封存空間存放長期完成的任務（重新開啟時自動還原），並把 Microsoft To Do 附件以 Drive 連結提供。',
+    'road1_d': '以 v2.0.0 的供應端抽象層為基礎替換 Microsoft To Do，全部邏輯留在 Google Apps Script，串接免費純雲端 CalDAV、Apple 提醒事項、Windows 與 Android 客戶端。',
+    'road2_b': '零 Google Drive 權限負擔',
+    'road2_d': '已完成任務自動清理機制已將 Apps Script 儲存空間維持在安全範圍內，永久不申請任何 Google Drive OAuth 權限。',
     'road3_b': 'macOS 原生安裝檔',
     'road3_d': '把 Windows 已經提供的免先備條件獨立安裝體驗帶到 macOS。',
     'btn_star': '在 GitHub 上給個 Star ⭐'
@@ -3182,6 +3187,7 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'know_calendar': '<b>Calendar projection is on by default.</b> Timed tasks appear as silent 30-minute events; the popup reminder stays off until you switch it on.',
     'know_marker': '<b>Time of day.</b> Google Tasks stores dates only. Put <b>[TTS-TIME:15:30]</b> on the first line of a note and the engine records that time, sets the Microsoft due time and reminder, then splices the marker out.',
     'know_oauth': '<b>Why Google asks for Calendar access.</b> The consent screen lists the Calendar scope even when calendar projection is switched off: an Apps Script project <b>appsscript.json</b> manifest is static and cannot request scopes conditionally. The engine only reads and writes the single dedicated <b>Tasks-ToDo-Sync</b> calendar it creates itself.',
+    'know_gcp': '<b>Seeing "This app is blocked" on personal Gmail?</b> Google increasingly restricts sensitive scopes on Apps Script\'s default unmanaged Cloud project. Link your script to your own free standard GCP project in <b>Testing</b> mode (no credit card required) using the <a href="https://github.com/simonchai-tw/tasks-todo-sync/blob/main/docs/deployment.md#troubleshooting-this-app-is-blocked-on-personal-google-accounts" target="_blank" rel="noopener"><b>5-step Standard GCP guide</b></a>.',
     'know_more': 'The full limitations, scope table, and operating advice live in the <b>deployment guide</b> — worth a read before you install.',
     'wiz_s1_h': 'Authorize Google Tasks',
     'wiz_s1_p': 'Confirms private runtime permissions (allow unverified app prompt) — zero relay.',
@@ -3210,11 +3216,11 @@ footer { border-top: 1px solid var(--line); padding: 48px 0 60px; font-size: 13.
     'doc3_d': 'Test boundaries, capacity limits, and known limitations',
     'doc4_t': 'GitHub Issues',
     'doc4_d': 'Questions, feature ideas, and support',
-    'road_h3': '🗺 Roadmap — v2.1.0 (2027 H1)',
+    'road_h3': '🗺 Roadmap — v2.1.0',
     'road1_b': 'Open-standard CalDAV (VTODO) provider',
-    'road1_d': 'the Microsoft To Do leg is replaced by a CalDAV provider built on the v2.0.0 provider layer, connecting Google Tasks with Nextcloud, Radicale/Baïkal, Apple Reminders, and Tasks.org.',
-    'road2_b': 'Drive cold storage & attachment vault',
-    'road2_d': 'an optional Google Drive archive for long-completed tasks, re-hydrated if a task is reopened, plus Drive-backed links for Microsoft To Do attachments.',
+    'road1_d': 'built on the v2.0.0 provider layer to replace the Microsoft To Do leg, connecting Google Tasks with free cloud CalDAV providers, Apple Reminders, Windows, and Android clients inside Google Apps Script.',
+    'road2_b': 'Zero Google Drive permissions',
+    'road2_d': 'completed-task retention keeps Apps Script storage bounded natively without requesting any Google Drive OAuth scope.',
     'road3_b': 'Native macOS installer',
     'road3_d': 'the zero-prerequisite standalone installer already shipped for Windows comes to macOS.',
     'btn_star': 'Star on GitHub ⭐'

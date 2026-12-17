@@ -416,8 +416,7 @@ function startAuthorization() {
     if (session.status === 'verification_failed') {
       return session;
     }
-    console.log('[Auth] Open Microsoft\'s official sign-in page: ' + session.verificationUri);
-    console.log('[Auth] Enter this one-time code: ' + session.userCode);
+    console.log('[Auth] Personal Microsoft device authorization started. Complete sign-in using the returned session or the private Setup web app.');
     return session;
   }
   return startAdvancedAuthorization();
@@ -430,8 +429,9 @@ function startAdvancedAuthorization() {
     console.log('[Auth] Valid authorization already exists.');
     return { status: 'authorized', mode: MS_AUTH_MODE_ADVANCED_ };
   }
-  console.log('[Auth] Open: ' + service.getAuthorizationUrl());
-  return { status: 'pending', mode: MS_AUTH_MODE_ADVANCED_ };
+  const authorizationUrl = service.getAuthorizationUrl();
+  console.log('[Auth] Advanced Microsoft authorization is pending. Open the returned authorizationUrl to complete sign-in.');
+  return { status: 'pending', mode: MS_AUTH_MODE_ADVANCED_, authorizationUrl: authorizationUrl };
 }
 
 function authCallback(request) {
@@ -441,6 +441,7 @@ function authCallback(request) {
     PropertiesService.getScriptProperties().setProperty(
       MS_AUTH_MODE_PROPERTY_, MS_AUTH_MODE_ADVANCED_
     );
+    clearPersonalMicrosoftAccessToken_(PropertiesService.getUserProperties());
   }
   return HtmlService.createHtmlOutput(ok
     ? '<h2 style="color:green;font-family:sans-serif">Authorization successful. You may close this page.</h2>'
@@ -1029,10 +1030,29 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  const contentType = String((e && e.postData && e.postData.type) || '').toLowerCase();
+  if (contentType.indexOf('application/json') === -1) {
+    return webAppJsonResponse_({
+      ok: false,
+      error: { code: 'BAD_REQUEST', message: 'Content-Type must be application/json.' }
+    });
+  }
   let action = null;
   let params = {};
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return webAppJsonResponse_({
+        ok: false,
+        error: { code: 'BAD_REQUEST', message: 'Request body must be a JSON object: {"action":...,"params":...}.' }
+      });
+    }
+    if (typeof body.action !== 'string') {
+      return webAppJsonResponse_({
+        ok: false,
+        error: { code: 'BAD_REQUEST', message: 'Request body must include a string action.' }
+      });
+    }
     action = body.action;
     params = body.params;
     if (params === null || typeof params !== 'object') params = {};
@@ -2426,10 +2446,10 @@ function exportSyncState() {
   const loaded = loadStateForInspection_();
   if (loaded.corrupt) {
     console.error('[Export] State is corrupted. Use exportRawSyncState() instead.');
-    console.log(JSON.stringify({ error: 'STATE_CORRUPT' }, null, 2));
-    return;
+    return { error: 'STATE_CORRUPT' };
   }
-  console.log(JSON.stringify(loaded.state, null, 2));
+  console.log('[Export] Sync state returned directly; raw state is omitted from execution logs.');
+  return loaded.state;
 }
 
 function exportRawSyncState() {
@@ -2453,7 +2473,6 @@ function exportRawSyncState() {
   // provider IDs, but no OAuth token or credential key is ever included.  The
   // warning says exactly that instead of over-claiming "OAuth state".
   console.warn('[Export] WARNING: raw state contains sync mappings, tombstones and journal evidence with provider IDs — handle as private data. It contains no OAuth tokens or credentials.');
-  console.log(JSON.stringify(bundle, null, 2));
   return bundle;
 }
 

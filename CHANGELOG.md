@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 
 Historical entries below describe each release at the time it shipped, including defaults that later changed. For current installation behavior, use the [README](README.md), [Quick start](docs/quick-start.md), [Deployment guide](docs/deployment.md), and [current audit](docs/audit.md). Subtask and checklist synchronization, Time Bridge (due time and reminder synchronization), and Google Calendar projection are on by default; the projection popup reminder and the notes time badge stay off unless you turn them on.
 
+## 2.0.1 — 2026-12-17
+
+Patch release of the 2.0 line focusing on web-app and OAuth hygiene, personal Gmail `"This app is blocked"` onboarding guidance, and desktop companion preference parity. No new OAuth scope and no re-authorization are required; every existing installation keeps its stored settings.
+
+### Web app and authorization hardening
+
+- **Strict JSON POST boundary**: `doPost` now requires an `application/json` content type and a string `action` inside a JSON object body, rejecting form or plain-text cross-site requests before dispatching actions.
+- **No sensitive authorization or state dumps in execution logs**: `startAuthorization`, `startAdvancedAuthorization`, `exportSyncState`, and `exportRawSyncState` no longer print device codes, verification URLs, OAuth authorization URLs, or raw state JSON into Apps Script execution logs, while preserving their return values and sensitivity warnings.
+- **Stale access token cleanup**: Failed or interrupted Personal Microsoft token refreshes and successful transitions to Advanced Entra authorization clear stale Personal access tokens immediately without discarding valid refresh tokens on transient errors.
+- **Locked disconnect cleanup**: Clearing Personal Microsoft authorization now acquires `UserLock` and discards any pending device sign-in session or mode-switch approval together, preventing an in-flight poll from writing tokens back.
+
+### Personal Gmail "This app is blocked" guidance
+
+- **Five-step Standard GCP Project guide**: Added step-by-step instructions (External / **Testing** mode with your own Gmail added under **Test users**, free with no billing or credit card required) to the README, Setup wizard, website, and deployment guide.
+- **Updated public roadmap**: Replaced the retired Google Drive cold-storage and attachment-vault notes with the open-standard CalDAV (`VTODO`) direction and zero Google Drive OAuth permissions.
+
+### Desktop companion preference parity
+
+- **All six setup wizard controls in Settings and CLI**: Aligned the Windows companion Settings view and the CLI `preferences` command (`--calendar-intake`, `--time-badge`, `--completed-retention-mode`, `--completed-retention-days`) with calendar projection, calendar reminders, calendar intake, notes time badge, completed-task retention mode, and retention window in days.
+
+### Verification
+
+- `npm test`: 808/808 passing.
+- `npm run check` (static validation + 35-file package dry-run), `npm run docs:check` (808/808, v2.0.1), and `git diff --check`: clean.
+- Windows companion `dotnet test`: 101/101 passing.
+- Version `2.0.1` is consistent across `package.json`, `package-lock.json`, `docs/reliability.json`, the website badge, this changelog, and the companion project (`Version`, `FileVersion`, `AssemblyVersion`).
+- Runtime: 24 canonical Apps Script source files.
+
 ## 2.0.0 — 2026-12-08
 
 The first stable release of the 2.0 line. It changes how a round reads the two providers, adds bounded completed-task retention, and fixes a deletion path that could remove a Microsoft task while deletion was switched off. No new OAuth scope and no re-authorization are required; every existing installation keeps its stored settings.

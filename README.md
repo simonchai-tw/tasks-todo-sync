@@ -89,7 +89,7 @@ General automation platforms such as [Zapier](https://zapier.com/apps/google-tas
 - **Built for these two services.** Conflict checks, recovery journals, rename handling, and tombstones address the failure modes of task synchronization directly.
 - **Owned by you.** The engine, credentials, and state stay in your Google Apps Script project. There is no Tasks–To Do Sync subscription, hosted account, or task database.
 
-The synchronization engine is covered by 802 automated tests, GitHub CI, CodeQL, and real-account validation. Detailed reliability evidence and runtime boundaries are documented in the [engineering audit](docs/audit.md).
+The synchronization engine is covered by 808 automated tests, GitHub CI, CodeQL, and real-account validation. Detailed reliability evidence and runtime boundaries are documented in the [engineering audit](docs/audit.md).
 
 ## Get started
 
@@ -118,6 +118,7 @@ npx tasks-todo-sync init
 
 - **Microsoft account types.** The guided flow uses Device Code Flow with a **personal** Microsoft account. Work or school (organizational) accounts are not supported by it — those deployments take the self-managed Azure/Entra route in the [deployment guide](docs/deployment.md), which is a longer setup than the five-minute personal path.
 - **Why Google asks for Calendar access.** Google's consent screen lists the Calendar scope even when calendar projection is switched off. An Apps Script project's `appsscript.json` manifest is static and cannot request scopes conditionally, so the scope is declared once for every install. The engine only reads and writes the single dedicated `Tasks-ToDo-Sync` calendar it creates itself; your other calendars are never touched.
+- **`"This app is blocked"` on personal Gmail accounts.** Google increasingly blocks sensitive OAuth scopes on Apps Script's default unmanaged Cloud project. If the consent screen says `"This app is blocked"`, bind your Apps Script project to your own free standard Google Cloud project in **Testing** mode (no credit card required) — see the [5-step Standard GCP Project guide](docs/deployment.md#troubleshooting-this-app-is-blocked-on-personal-google-accounts).
 - **What the engine touches.** Google: Tasks, a dedicated secondary calendar (`Tasks-ToDo-Sync`) that the engine creates itself, and email for alerts. Microsoft: To Do tasks, plus `MailboxSettings.Read` for the account's time zone. The full scope list with the purpose of each entry is in the [deployment guide](docs/deployment.md#oauth-scopes).
 - **Operating envelope.** Around **300 synced task pairs** is the conservative recommendation; **600 pairs** is an observed stress boundary, not a support promise. Rounds run every 10 minutes and each must finish inside the Apps Script execution budget.
 - **Calendar projection is on by default.** Timed tasks appear as silent 30-minute events on the dedicated calendar; the popup reminder stays off unless you turn it on (`SYNC_CALENDAR_PROJECTION_REMINDER`).
@@ -147,10 +148,10 @@ Questions, ideas, or something not working? [Open an issue](https://github.com/s
 
 ## What's ahead
 
-Everything below ships in **v2.1.0 (2027 H1)**, ahead of the Microsoft To Do retirement on June 30, 2027:
+Everything below is planned for **v2.1.0**, ahead of the Microsoft To Do retirement on June 30, 2027:
 
-- **Open-standard CalDAV (`VTODO`) provider.** The Microsoft To Do leg is replaced by a CalDAV provider built on the v2.0.0 provider layer, connecting Google Tasks with CalDAV backends such as Nextcloud, Radicale/Baïkal, Apple Reminders, and Tasks.org on Android.
-- **Google Drive cold storage and a cross-cloud attachment vault.** An optional Drive archive for long-completed tasks, re-hydrated automatically if a task is reopened, plus Drive-backed links for Microsoft To Do attachments.
+- **Open-standard CalDAV (`VTODO`) provider.** Built on the v2.0.0 provider layer to replace the Microsoft To Do leg, connecting Google Tasks with free cloud CalDAV providers, Apple Reminders, Windows, and Android clients while keeping the entire sync engine inside Google Apps Script.
+- **Zero Google Drive permissions.** Completed-task retention (`PURGE`) keeps Apps Script storage bounded natively; the project permanently requires no Google Drive OAuth scope.
 - **Native macOS installer.** The zero-prerequisite standalone installer already shipped for Windows comes to macOS.
 
 ## License
