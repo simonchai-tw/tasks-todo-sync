@@ -152,7 +152,7 @@ Everything below is planned for **v2.1.0**, ahead of the Microsoft To Do retirem
 
 - **Open-standard CalDAV (`VTODO`) provider.** Built on the v2.0.0 provider layer to replace the Microsoft To Do leg, connecting Google Tasks with free cloud CalDAV providers, Apple Reminders, Windows, and Android clients while keeping the entire sync engine inside Google Apps Script.
 - **Zero Google Drive permissions.** Completed-task retention (`PURGE`) keeps Apps Script storage bounded natively; the project permanently requires no Google Drive OAuth scope.
-- **Native macOS installer.** The zero-prerequisite standalone installer already shipped for Windows comes to macOS.
+- **One-click free CalDAV bridge.** A stateless, zero-storage edge relay deployable in one click on free platforms such as Cloudflare Workers (no credit card required), enabling Google Apps Script to speak standard CalDAV (`PROPFIND`/`REPORT`) with built-in connection diagnostics.
 
 ## License
 
