@@ -148,11 +148,11 @@ Questions, ideas, or something not working? [Open an issue](https://github.com/s
 
 ## What's ahead
 
-Everything below is planned for **v2.1.0**, ahead of the Microsoft To Do retirement on June 30, 2027:
-
-- **Open-standard CalDAV (`VTODO`) provider.** Built on the v2.0.0 provider layer to replace the Microsoft To Do leg, connecting Google Tasks with free cloud CalDAV providers, Apple Reminders, Windows, and Android clients while keeping the entire sync engine inside Google Apps Script.
-- **Zero Google Drive permissions.** Completed-task retention (`PURGE`) keeps Apps Script storage bounded natively; the project permanently requires no Google Drive OAuth scope.
-- **One-click free CalDAV bridge.** A stateless, zero-storage edge relay deployable in one click on free platforms such as Cloudflare Workers (no credit card required), enabling Google Apps Script to speak standard CalDAV (`PROPFIND`/`REPORT`) with built-in connection diagnostics.
+- **v2.x (current maintenance line):** stays on security and stability patches so existing Google Tasks ↔ Microsoft To Do sync keeps running uninterrupted until Microsoft To Do retires on June 30, 2027.
+- **v3.0.0 (planned 1–2 months before June 30, 2027):** ships after full testing for a zero-data-loss, dual-provider transition before the Microsoft leg is removed after shutdown:
+  - **Open-standard CalDAV (`VTODO`) provider.** Built on the v2.0.0 provider layer and running alongside Microsoft To Do during the switchover window so existing users can transition seamlessly — connecting Google Tasks with free cloud CalDAV providers, Apple Reminders, Windows, and Android clients while keeping the entire sync engine inside Google Apps Script.
+  - **Zero Google Drive permissions.** Completed-task retention (`PURGE`) keeps Apps Script storage bounded natively; the project permanently requires no Google Drive OAuth scope.
+  - **One-click free CalDAV bridge.** A stateless, zero-storage edge relay deployable in one click on free platforms such as Cloudflare Workers (no credit card required), enabling Google Apps Script to speak standard CalDAV (`PROPFIND`/`REPORT`) with built-in connection diagnostics.
 
 ## License
 
